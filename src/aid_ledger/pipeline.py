@@ -279,8 +279,10 @@ class AidLedgerPipeline:
                         income_group_id, income_group_name, income_group_acronym
                     FROM aid_ledger.stg_transactions
                     WHERE country_id IS NOT NULL
+                      AND run_id = :run_id
                     """
-                )
+                ),
+                {"run_id": self.run_id},
             )
 
             connection.execute(
@@ -293,8 +295,10 @@ class AidLedgerPipeline:
                         managing_agency_id, managing_agency_acronym, managing_agency_name
                     FROM aid_ledger.stg_transactions
                     WHERE managing_agency_id IS NOT NULL
+                      AND run_id = :run_id
                     """
-                )
+                ),
+                {"run_id": self.run_id},
             )
 
             connection.execute(
@@ -307,8 +311,10 @@ class AidLedgerPipeline:
                         funding_agency_id, funding_agency_acronym, funding_agency_name
                     FROM aid_ledger.stg_transactions
                     WHERE funding_agency_id IS NOT NULL
+                      AND run_id = :run_id
                     """
-                )
+                ),
+                {"run_id": self.run_id},
             )
 
             connection.execute(
@@ -321,8 +327,10 @@ class AidLedgerPipeline:
                         usg_sector_id, usg_sector_name, usg_category_id, usg_category_name
                     FROM aid_ledger.stg_transactions
                     WHERE usg_sector_id IS NOT NULL
+                      AND run_id = :run_id
                     """
-                )
+                ),
+                {"run_id": self.run_id},
             )
 
             connection.execute(
@@ -392,6 +400,7 @@ class AidLedgerPipeline:
                         submission_id,
                         loaded_at_utc
                     FROM aid_ledger.stg_transactions
+                    WHERE run_id = :run_id
                     """
                 ),
                 {"run_id": self.run_id},

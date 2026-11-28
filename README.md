@@ -124,6 +124,22 @@ Use queries in `sql/analysis_queries.sql` to answer:
 - Country-level distinctive compositions
 - Changes between FY2025 and FY2026 (with FY2026 partial framing)
 
+## Publication
+
+Single-page Quarto publication source:
+
+- `reports/report.qmd`
+
+Render to `docs/`:
+
+```powershell
+quarto render reports\report.qmd --output-dir docs
+```
+
+Rendered output:
+
+- `docs/report.html`
+
 ## Definitions and limitations
 
 - `transaction_type_name = Obligations` and `Disbursements` are distinct measures and should not be combined unless explicitly intended.
