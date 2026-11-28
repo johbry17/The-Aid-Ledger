@@ -37,6 +37,9 @@ The `complete-data` endpoint is practical for portfolio-scale ETL: ~1.2M records
 │     ├─ config.py
 │     ├─ database.py
 │     └─ pipeline.py
+├─ docs/                    # Rendered Quarto site
+├─ _quarto.yml
+├─ index.qmd                # Quarto report
 ├─ LICENSE.md
 ├─ LICENSE-CODE.md
 ├─ .env.example
@@ -130,17 +133,17 @@ Use queries in `sql/analysis_queries.sql` to answer:
 
 Single-page Quarto publication source:
 
-- `reports/report.qmd`
+- `reports/index.qmd`
 
 Render to `docs/`:
 
 ```powershell
-quarto render reports\report.qmd --output-dir docs
+quarto render
 ```
 
 Rendered output:
 
-- `docs/report.html`
+- `docs/index.html`
 
 ## Definitions and limitations
 
