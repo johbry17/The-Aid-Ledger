@@ -1,4 +1,4 @@
-# The Aid Ledger
+# The Aid Ledger: R.I.P., USAID
 
 Data pipeline for analyzing U.S. foreign assistance composition around the 2025 USAID restructuring period, using ForeignAssistance.gov API data.
 
@@ -37,6 +37,8 @@ The `complete-data` endpoint is practical for portfolio-scale ETL: ~1.2M records
 │     ├─ config.py
 │     ├─ database.py
 │     └─ pipeline.py
+├─ LICENSE.md
+├─ LICENSE-CODE.md
 ├─ .env.example
 └─ requirements.txt
 ```
@@ -145,3 +147,15 @@ Rendered output:
 - `transaction_type_name = Obligations` and `Disbursements` are distinct measures and should not be combined unless explicitly intended.
 - FY2026 is treated as **partial/in-progress reporting** (frontend metadata indicators and lower record volume vs prior years).
 - Data quality reflects source updates from ForeignAssistance.gov and may change as source systems revise records.
+
+## License
+
+Original written content, documentation, and visualizations are licensed under [CC BY 4.0](LICENSE.md). Source code is licensed separately under the [MIT License](LICENSE-CODE).
+
+Third-party data and materials are subject to their respective licenses and terms of use.
+
+## Author
+
+Bryan Johns, December 2026 
+[bryan.johns@informedwanderer.com](mailto:bryan.johns@informedwanderer.com) | [LinkedIn](https://www.linkedin.com/in/b-johns/) | [GitHub](https://github.com/johbry17) | [Portfolio](https://informedwanderer.com)  
+— Fluent in Data. Fluent in Human.

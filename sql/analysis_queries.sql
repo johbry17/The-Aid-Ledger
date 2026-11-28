@@ -57,70 +57,97 @@ GROUP BY fiscal_year, transaction_type_name
 ORDER BY fiscal_year, transaction_type_name;
 
 -- -----------------------------------------------------------------------------
--- 2) Historical baseline sector composition (FY2010-FY2024)
---    Includes pooled totals/shares and average annual totals/shares.
+-- 2) Historical baseline sector composition (FY2010-FY2024), zero-year aware.
+--    Average annual measures include all 15 years, including zero-activity years.
 -- -----------------------------------------------------------------------------
-WITH sector_year AS (
+WITH years AS (
+    SELECT generate_series(2010, 2024) AS fiscal_year
+),
+types AS (
+    SELECT unnest(ARRAY['Obligations', 'Disbursements']) AS transaction_type_name
+),
+sectors AS (
+    SELECT usg_sector_id, usg_sector_name, usg_category_name
+    FROM aid_ledger.dim_usg_sector
+),
+grid AS (
     SELECT
-        transaction_type_name,
+        y.fiscal_year,
+        t.transaction_type_name,
+        s.usg_sector_id,
+        s.usg_sector_name,
+        s.usg_category_name
+    FROM years y
+    CROSS JOIN types t
+    CROSS JOIN sectors s
+),
+amounts AS (
+    SELECT
         fiscal_year,
+        transaction_type_name,
         usg_sector_id,
         SUM(current_amount) AS amount_usd
     FROM aid_ledger.fact_assistance_transaction
-    WHERE transaction_type_name IN ('Obligations', 'Disbursements')
-      AND fiscal_year BETWEEN 2010 AND 2024
-    GROUP BY transaction_type_name, fiscal_year, usg_sector_id
+    WHERE fiscal_year BETWEEN 2010 AND 2024
+      AND transaction_type_name IN ('Obligations', 'Disbursements')
+    GROUP BY fiscal_year, transaction_type_name, usg_sector_id
 ),
-sector_year_with_share AS (
+year_totals AS (
     SELECT
-        sy.transaction_type_name,
-        sy.fiscal_year,
-        sy.usg_sector_id,
-        sy.amount_usd,
-        sy.amount_usd
-          / NULLIF(SUM(sy.amount_usd) OVER (PARTITION BY sy.transaction_type_name, sy.fiscal_year), 0) AS annual_share
-    FROM sector_year sy
+        fiscal_year,
+        transaction_type_name,
+        SUM(current_amount) AS year_total_usd
+    FROM aid_ledger.fact_assistance_transaction
+    WHERE fiscal_year BETWEEN 2010 AND 2024
+      AND transaction_type_name IN ('Obligations', 'Disbursements')
+    GROUP BY fiscal_year, transaction_type_name
 ),
-sector_pooled AS (
+merged AS (
+    SELECT
+        g.transaction_type_name,
+        g.usg_sector_id,
+        g.usg_sector_name,
+        g.usg_category_name,
+        g.fiscal_year,
+        COALESCE(a.amount_usd, 0) AS amount_usd,
+        COALESCE(a.amount_usd, 0) / NULLIF(yt.year_total_usd, 0) AS annual_share
+    FROM grid g
+    LEFT JOIN amounts a
+      ON g.fiscal_year = a.fiscal_year
+     AND g.transaction_type_name = a.transaction_type_name
+     AND g.usg_sector_id = a.usg_sector_id
+    LEFT JOIN year_totals yt
+      ON g.fiscal_year = yt.fiscal_year
+     AND g.transaction_type_name = yt.transaction_type_name
+),
+sector_stats AS (
     SELECT
         transaction_type_name,
         usg_sector_id,
+        MAX(usg_sector_name) AS usg_sector_name,
+        MAX(usg_category_name) AS usg_category_name,
         SUM(amount_usd) AS pooled_amount_usd,
-        AVG(amount_usd) AS avg_annual_amount_usd
-    FROM sector_year
-    GROUP BY transaction_type_name, usg_sector_id
-),
-sector_avg_share AS (
-    SELECT
-        transaction_type_name,
-        usg_sector_id,
+        AVG(amount_usd) AS avg_annual_amount_usd,
         AVG(annual_share) AS avg_annual_share
-    FROM sector_year_with_share
+    FROM merged
     GROUP BY transaction_type_name, usg_sector_id
 ),
 totals AS (
-    SELECT
-        transaction_type_name,
-        SUM(pooled_amount_usd) AS pooled_total_usd,
-        SUM(avg_annual_amount_usd) AS avg_annual_total_usd
-    FROM sector_pooled
+    SELECT transaction_type_name, SUM(pooled_amount_usd) AS pooled_total_usd
+    FROM sector_stats
     GROUP BY transaction_type_name
 )
 SELECT
-    sp.transaction_type_name,
-    s.usg_category_name,
-    s.usg_sector_name,
-    sp.pooled_amount_usd,
-    sp.pooled_amount_usd / NULLIF(t.pooled_total_usd, 0) AS pooled_share,
-    sp.avg_annual_amount_usd,
-    sas.avg_annual_share
-FROM sector_pooled sp
-JOIN sector_avg_share sas
-  ON sp.transaction_type_name = sas.transaction_type_name
- AND sp.usg_sector_id = sas.usg_sector_id
+    ss.transaction_type_name,
+    ss.usg_category_name,
+    ss.usg_sector_name,
+    ss.pooled_amount_usd,
+    ss.pooled_amount_usd / NULLIF(t.pooled_total_usd, 0) AS pooled_share,
+    ss.avg_annual_amount_usd,
+    ss.avg_annual_share
+FROM sector_stats ss
 JOIN totals t USING (transaction_type_name)
-JOIN aid_ledger.dim_usg_sector s ON sp.usg_sector_id = s.usg_sector_id
-ORDER BY sp.transaction_type_name, pooled_share DESC;
+ORDER BY ss.transaction_type_name, pooled_share DESC;
 
 -- -----------------------------------------------------------------------------
 -- 3) Immediate sector sequence (FY2024-FY2026): amounts, shares, changes
@@ -348,7 +375,7 @@ ORDER BY fiscal_year, transaction_type_name;
 
 -- -----------------------------------------------------------------------------
 -- 8) Country-sector specialization (location quotient), baseline lens
---    Uses baseline obligations, with minimum country threshold.
+--    Global denominator uses all country-attributed obligations before threshold.
 -- -----------------------------------------------------------------------------
 WITH country_sector AS (
     SELECT
@@ -361,17 +388,17 @@ WITH country_sector AS (
       AND country_id IS NOT NULL
     GROUP BY country_id, usg_sector_id
 ),
-country_totals AS (
+country_totals_all AS (
     SELECT country_id, SUM(amount_usd) AS country_total_usd
     FROM country_sector
     GROUP BY country_id
 ),
 eligible_countries AS (
     SELECT country_id
-    FROM country_totals
+    FROM country_totals_all
     WHERE country_total_usd >= 1000000000
 ),
-country_sector_filtered AS (
+country_sector_display AS (
     SELECT cs.*
     FROM country_sector cs
     JOIN eligible_countries ec USING (country_id)
@@ -388,14 +415,14 @@ global_total AS (
 SELECT
     c.country_name,
     s.usg_sector_name,
-    csf.amount_usd,
-    csf.amount_usd / NULLIF(ct.country_total_usd, 0) AS country_sector_share,
+    csd.amount_usd,
+    csd.amount_usd / NULLIF(ct.country_total_usd, 0) AS country_sector_share,
     gs.global_sector_usd / NULLIF(gt.global_total_usd, 0) AS global_sector_share,
-    (csf.amount_usd / NULLIF(ct.country_total_usd, 0))
+    (csd.amount_usd / NULLIF(ct.country_total_usd, 0))
       / NULLIF(gs.global_sector_usd / NULLIF(gt.global_total_usd, 0), 0) AS location_quotient
-FROM country_sector_filtered csf
-JOIN country_totals ct USING (country_id)
-JOIN aid_ledger.dim_country c USING (country_id)
+FROM country_sector_display csd
+JOIN country_totals_all ct USING (country_id)
+JOIN aid_ledger.dim_country c ON csd.country_id = c.country_id
 JOIN global_sector gs USING (usg_sector_id)
 JOIN aid_ledger.dim_usg_sector s USING (usg_sector_id)
 CROSS JOIN global_total gt
@@ -403,6 +430,7 @@ ORDER BY location_quotient DESC;
 
 -- -----------------------------------------------------------------------------
 -- 9) Country-sector specialization, immediate sequence lens (FY2024-2026)
+--    Global denominator uses all country-attributed obligations per year.
 -- -----------------------------------------------------------------------------
 WITH country_sector AS (
     SELECT
@@ -417,17 +445,17 @@ WITH country_sector AS (
       AND country_id IS NOT NULL
     GROUP BY fiscal_year, transaction_type_name, country_id, usg_sector_id
 ),
-country_totals AS (
+country_totals_all AS (
     SELECT fiscal_year, transaction_type_name, country_id, SUM(amount_usd) AS country_total_usd
     FROM country_sector
     GROUP BY fiscal_year, transaction_type_name, country_id
 ),
 eligible_countries AS (
     SELECT fiscal_year, transaction_type_name, country_id
-    FROM country_totals
+    FROM country_totals_all
     WHERE country_total_usd >= 100000000
 ),
-filtered AS (
+country_sector_display AS (
     SELECT cs.*
     FROM country_sector cs
     JOIN eligible_countries ec
@@ -437,7 +465,7 @@ filtered AS (
 ),
 global_sector AS (
     SELECT fiscal_year, transaction_type_name, usg_sector_id, SUM(amount_usd) AS global_sector_usd
-    FROM filtered
+    FROM country_sector
     GROUP BY fiscal_year, transaction_type_name, usg_sector_id
 ),
 global_totals AS (
@@ -446,29 +474,29 @@ global_totals AS (
     GROUP BY fiscal_year, transaction_type_name
 )
 SELECT
-    f.fiscal_year,
+    csd.fiscal_year,
     c.country_name,
     s.usg_sector_name,
-    f.amount_usd,
-    f.amount_usd / NULLIF(ct.country_total_usd, 0) AS country_sector_share,
+    csd.amount_usd,
+    csd.amount_usd / NULLIF(ct.country_total_usd, 0) AS country_sector_share,
     gs.global_sector_usd / NULLIF(gt.global_total_usd, 0) AS global_sector_share,
-    (f.amount_usd / NULLIF(ct.country_total_usd, 0))
+    (csd.amount_usd / NULLIF(ct.country_total_usd, 0))
       / NULLIF(gs.global_sector_usd / NULLIF(gt.global_total_usd, 0), 0) AS location_quotient
-FROM filtered f
-JOIN country_totals ct
-  ON f.fiscal_year = ct.fiscal_year
- AND f.transaction_type_name = ct.transaction_type_name
- AND f.country_id = ct.country_id
+FROM country_sector_display csd
+JOIN country_totals_all ct
+  ON csd.fiscal_year = ct.fiscal_year
+ AND csd.transaction_type_name = ct.transaction_type_name
+ AND csd.country_id = ct.country_id
 JOIN global_sector gs
-  ON f.fiscal_year = gs.fiscal_year
- AND f.transaction_type_name = gs.transaction_type_name
- AND f.usg_sector_id = gs.usg_sector_id
+  ON csd.fiscal_year = gs.fiscal_year
+ AND csd.transaction_type_name = gs.transaction_type_name
+ AND csd.usg_sector_id = gs.usg_sector_id
 JOIN global_totals gt
-  ON f.fiscal_year = gt.fiscal_year
- AND f.transaction_type_name = gt.transaction_type_name
-JOIN aid_ledger.dim_country c ON f.country_id = c.country_id
-JOIN aid_ledger.dim_usg_sector s ON f.usg_sector_id = s.usg_sector_id
-ORDER BY f.fiscal_year, location_quotient DESC;
+  ON csd.fiscal_year = gt.fiscal_year
+ AND csd.transaction_type_name = gt.transaction_type_name
+JOIN aid_ledger.dim_country c ON csd.country_id = c.country_id
+JOIN aid_ledger.dim_usg_sector s ON csd.usg_sector_id = s.usg_sector_id
+ORDER BY csd.fiscal_year, location_quotient DESC;
 
 -- -----------------------------------------------------------------------------
 -- 10) FY2026 reconciliation discrepancy (official by-country vs loaded totals)
@@ -505,3 +533,127 @@ JOIN official o
   ON l.fiscal_year = o.fiscal_year
  AND l.transaction_type_name = o.transaction_type_name
 ORDER BY l.transaction_type_name;
+
+-- -----------------------------------------------------------------------------
+-- 11) Annual obligations-vs-disbursements relationship (FY2010-FY2026)
+-- -----------------------------------------------------------------------------
+WITH annual AS (
+    SELECT
+        fiscal_year,
+        SUM(CASE WHEN transaction_type_name = 'Obligations' THEN current_amount ELSE 0 END) AS obligations_usd,
+        SUM(CASE WHEN transaction_type_name = 'Disbursements' THEN current_amount ELSE 0 END) AS disbursements_usd
+    FROM aid_ledger.fact_assistance_transaction
+    WHERE transaction_type_name IN ('Obligations', 'Disbursements')
+      AND fiscal_year BETWEEN 2010 AND 2026
+    GROUP BY fiscal_year
+)
+SELECT
+    fiscal_year,
+    obligations_usd,
+    disbursements_usd,
+    obligations_usd - disbursements_usd AS obligations_minus_disbursements,
+    disbursements_usd / NULLIF(obligations_usd, 0) AS disbursements_over_obligations
+FROM annual
+ORDER BY fiscal_year;
+
+-- -----------------------------------------------------------------------------
+-- 12) Country concentration: top 5 / top 10 shares by period
+-- -----------------------------------------------------------------------------
+WITH country_year AS (
+    SELECT
+        fiscal_year,
+        transaction_type_name,
+        country_id,
+        SUM(current_amount) AS amount_usd
+    FROM aid_ledger.fact_assistance_transaction
+    WHERE transaction_type_name IN ('Obligations', 'Disbursements')
+      AND fiscal_year BETWEEN 2010 AND 2026
+      AND country_id IS NOT NULL
+    GROUP BY fiscal_year, transaction_type_name, country_id
+),
+periodized AS (
+    SELECT
+        CASE
+            WHEN fiscal_year BETWEEN 2010 AND 2024 THEN 'baseline_2010_2024'
+            WHEN fiscal_year = 2024 THEN 'fy2024'
+            WHEN fiscal_year = 2025 THEN 'fy2025'
+            WHEN fiscal_year = 2026 THEN 'fy2026_partial'
+        END AS period_label,
+        transaction_type_name,
+        country_id,
+        CASE
+            WHEN fiscal_year BETWEEN 2010 AND 2024 THEN SUM(amount_usd) OVER (PARTITION BY transaction_type_name, country_id)
+            ELSE amount_usd
+        END AS period_amount_usd,
+        fiscal_year
+    FROM country_year
+),
+dedup AS (
+    SELECT DISTINCT period_label, transaction_type_name, country_id, period_amount_usd
+    FROM periodized
+    WHERE period_label IS NOT NULL
+),
+ranked AS (
+    SELECT
+        period_label,
+        transaction_type_name,
+        country_id,
+        period_amount_usd,
+        ROW_NUMBER() OVER (PARTITION BY period_label, transaction_type_name ORDER BY period_amount_usd DESC) AS rn,
+        SUM(period_amount_usd) OVER (PARTITION BY period_label, transaction_type_name) AS period_total_usd
+    FROM dedup
+)
+SELECT
+    period_label,
+    transaction_type_name,
+    SUM(CASE WHEN rn <= 5 THEN period_amount_usd ELSE 0 END) / NULLIF(MAX(period_total_usd), 0) AS top5_share,
+    SUM(CASE WHEN rn <= 10 THEN period_amount_usd ELSE 0 END) / NULLIF(MAX(period_total_usd), 0) AS top10_share
+FROM ranked
+GROUP BY period_label, transaction_type_name
+ORDER BY period_label, transaction_type_name;
+
+-- -----------------------------------------------------------------------------
+-- 13) Country profile changes in immediate sequence (FY2024-FY2026), obligations
+-- -----------------------------------------------------------------------------
+WITH country_year AS (
+    SELECT
+        fiscal_year,
+        country_id,
+        SUM(current_amount) AS amount_usd
+    FROM aid_ledger.fact_assistance_transaction
+    WHERE transaction_type_name = 'Obligations'
+      AND fiscal_year IN (2024, 2025, 2026)
+      AND country_id IS NOT NULL
+    GROUP BY fiscal_year, country_id
+),
+year_totals AS (
+    SELECT fiscal_year, SUM(amount_usd) AS year_total_usd
+    FROM country_year
+    GROUP BY fiscal_year
+)
+SELECT
+    c.country_name,
+    SUM(CASE WHEN cy.fiscal_year = 2024 THEN cy.amount_usd ELSE 0 END) AS amount_fy2024,
+    SUM(CASE WHEN cy.fiscal_year = 2025 THEN cy.amount_usd ELSE 0 END) AS amount_fy2025,
+    SUM(CASE WHEN cy.fiscal_year = 2026 THEN cy.amount_usd ELSE 0 END) AS amount_fy2026_partial,
+    SUM(CASE WHEN cy.fiscal_year = 2025 THEN cy.amount_usd ELSE 0 END)
+      - SUM(CASE WHEN cy.fiscal_year = 2024 THEN cy.amount_usd ELSE 0 END) AS abs_diff_2025_vs_2024,
+    SUM(CASE WHEN cy.fiscal_year = 2026 THEN cy.amount_usd ELSE 0 END)
+      - SUM(CASE WHEN cy.fiscal_year = 2025 THEN cy.amount_usd ELSE 0 END) AS abs_diff_2026_vs_2025,
+    SUM(CASE WHEN cy.fiscal_year = 2024 THEN cy.amount_usd / NULLIF(yt.year_total_usd, 0) ELSE 0 END) AS share_fy2024,
+    SUM(CASE WHEN cy.fiscal_year = 2025 THEN cy.amount_usd / NULLIF(yt.year_total_usd, 0) ELSE 0 END) AS share_fy2025,
+    SUM(CASE WHEN cy.fiscal_year = 2026 THEN cy.amount_usd / NULLIF(yt.year_total_usd, 0) ELSE 0 END) AS share_fy2026_partial
+FROM country_year cy
+JOIN year_totals yt USING (fiscal_year)
+JOIN aid_ledger.dim_country c ON cy.country_id = c.country_id
+GROUP BY c.country_name
+ORDER BY abs_diff_2026_vs_2025 DESC;
+
+-- -----------------------------------------------------------------------------
+-- 14) FY2026 reconciliation localization by country (official vs loaded)
+-- -----------------------------------------------------------------------------
+-- This query requires loading by-country raw JSON into a table if desired.
+-- In this project, localization is computed in Python by joining:
+--   - fact country totals (FY2026)
+--   - data/raw/foreignassistance/by_country_fy2026.json
+-- and then differencing by country_code + transaction_type_name.

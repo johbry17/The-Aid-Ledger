@@ -1,5 +1,5 @@
 ---
-title: "The Aid Ledger: In Memoriam"
+title: "The Aid Ledger: R.I.P., USAID"
 subtitle: "Following the Money Before and After USAID"
 format:
   html:
@@ -12,15 +12,6 @@ execute:
   message: false
 ---
 
-## Overview
-
-This project asks a descriptive question: where U.S. foreign assistance goes, what it funds, which agencies fund and administer it, and how those patterns changed through the FY2024-FY2026 transition.
-
-Two comparison lenses are used throughout:
-
-- **Historical baseline:** FY2010-FY2024.
-- **Immediate sequence:** FY2024, FY2025, FY2026 (with FY2026 treated as partial/preliminary reporting).
-
 ```{python}
 import json
 import os
@@ -28,8 +19,6 @@ from pathlib import Path
 
 import pandas as pd
 import plotly.express as px
-import plotly.graph_objects as go
-from plotly.subplots import make_subplots
 from dotenv import load_dotenv
 from sqlalchemy import create_engine, text
 from urllib.parse import quote_plus
@@ -45,586 +34,423 @@ db_url = (
 )
 engine = create_engine(db_url)
 
-ROOT = project_root
-RAW = ROOT / "data" / "raw" / "foreignassistance"
-PROC = ROOT / "data" / "processed"
+RAW = project_root / "data" / "raw" / "foreignassistance"
+PROC = project_root / "data" / "processed"
+
+def q(sql: str) -> pd.DataFrame:
+    with engine.connect() as conn:
+        return pd.read_sql(text(sql), conn)
 ```
 
-## Data source and scope
+## Overview
+
+U.S. foreign assistance has two stories at once: a durable long-run structure and a sharp institutional break around the FY2025 transition.  
+
+This report keeps both lenses in view:
+
+- **Historical baseline:** FY2010-FY2024 (fifteen-year structure).
+- **Immediate sequence:** FY2024, FY2025, FY2026 (with FY2026 treated as preliminary recorded amounts).
+
+The question is descriptive: what was funded, who funded and managed it, where it went, and how those patterns shifted.
 
 ```{python}
 manifest = json.loads((PROC / "extraction_manifest.json").read_text(encoding="utf-8"))
 validation = json.loads((PROC / "validation_report.json").read_text(encoding="utf-8"))
-
-meta_df = pd.DataFrame(
+pd.DataFrame(
     [
         ("API base", manifest["source_base_url"]),
-        ("Extraction timestamp (UTC)", manifest["extracted_at_utc"]),
+        ("Extraction UTC", manifest["extracted_at_utc"]),
         ("Historical baseline", "FY2010-FY2024"),
         ("Immediate sequence", "FY2024-FY2026"),
-        ("Latest complete FY indicator (frontend metadata)", str(manifest["frontend_reporting_metadata"]["latest_complete_fiscal_year"])),
-        ("Current FY indicator (frontend metadata)", str(manifest["frontend_reporting_metadata"]["current_fiscal_year_indicator"])),
-        ("Frontend status date", manifest["frontend_reporting_metadata"]["frontend_status_date"]),
+        ("FY2026 status marker", f"Current FY indicator={manifest['frontend_reporting_metadata']['current_fiscal_year_indicator']}, status date={manifest['frontend_reporting_metadata']['frontend_status_date']}"),
         ("Fact rows loaded", f"{validation['row_counts'][-1]['row_count']:,}"),
     ],
     columns=["Item", "Value"],
 )
-meta_df
 ```
 
-Definitions used in all charts:
-
-- **Obligations:** commitments.
-- **Disbursements:** payments.
-- They are shown separately throughout.
-
-## 1) What does U.S. foreign assistance fund?
-
-### Annual scale (FY2010-FY2026)
+## Analytical findings summary (evidence-first)
 
 ```{python}
-with engine.connect() as conn:
-    annual = pd.read_sql(
-        text(
-            """
-            SELECT fiscal_year, transaction_type_name, SUM(current_amount) AS amount_usd
-            FROM aid_ledger.fact_assistance_transaction
-            WHERE transaction_type_name IN ('Obligations','Disbursements')
-              AND fiscal_year BETWEEN 2010 AND 2026
-            GROUP BY fiscal_year, transaction_type_name
-            ORDER BY fiscal_year, transaction_type_name
-            """
-        ),
-        conn,
-    )
+annual = q("""
+SELECT fiscal_year, transaction_type_name, SUM(current_amount) AS amount_usd
+FROM aid_ledger.fact_assistance_transaction
+WHERE transaction_type_name IN ('Obligations','Disbursements')
+GROUP BY 1,2 ORDER BY 1,2
+""")
 
+baseline_sector = q("""
+WITH years AS (SELECT generate_series(2010, 2024) AS fiscal_year),
+types AS (SELECT unnest(ARRAY['Obligations','Disbursements']) AS transaction_type_name),
+sectors AS (SELECT usg_sector_id, usg_sector_name FROM aid_ledger.dim_usg_sector),
+grid AS (
+  SELECT y.fiscal_year, t.transaction_type_name, s.usg_sector_id, s.usg_sector_name
+  FROM years y CROSS JOIN types t CROSS JOIN sectors s
+),
+amt AS (
+  SELECT fiscal_year, transaction_type_name, usg_sector_id, SUM(current_amount) amount_usd
+  FROM aid_ledger.fact_assistance_transaction
+  WHERE fiscal_year BETWEEN 2010 AND 2024 AND transaction_type_name IN ('Obligations','Disbursements')
+  GROUP BY 1,2,3
+),
+yr AS (
+  SELECT fiscal_year, transaction_type_name, SUM(current_amount) year_total_usd
+  FROM aid_ledger.fact_assistance_transaction
+  WHERE fiscal_year BETWEEN 2010 AND 2024 AND transaction_type_name IN ('Obligations','Disbursements')
+  GROUP BY 1,2
+),
+merged AS (
+  SELECT g.transaction_type_name, g.usg_sector_name, g.fiscal_year,
+         COALESCE(a.amount_usd,0) amount_usd,
+         COALESCE(a.amount_usd,0)/NULLIF(yr.year_total_usd,0) annual_share
+  FROM grid g
+  LEFT JOIN amt a ON g.fiscal_year=a.fiscal_year AND g.transaction_type_name=a.transaction_type_name AND g.usg_sector_id=a.usg_sector_id
+  LEFT JOIN yr ON g.fiscal_year=yr.fiscal_year AND g.transaction_type_name=yr.transaction_type_name
+),
+agg AS (
+  SELECT transaction_type_name, usg_sector_name,
+         SUM(amount_usd) pooled_amount_usd,
+         AVG(amount_usd) avg_annual_amount_usd,
+         AVG(annual_share) avg_annual_share
+  FROM merged
+  GROUP BY 1,2
+),
+t AS (SELECT transaction_type_name, SUM(pooled_amount_usd) pooled_total FROM agg GROUP BY 1)
+SELECT a.*, a.pooled_amount_usd/t.pooled_total pooled_share
+FROM agg a JOIN t USING(transaction_type_name)
+ORDER BY transaction_type_name, pooled_share DESC
+""")
+
+agency_compare = q("""
+WITH f AS (
+  SELECT fiscal_year, fa.funding_agency_acronym agency, SUM(current_amount) amount_usd
+  FROM aid_ledger.fact_assistance_transaction x
+  JOIN aid_ledger.dim_funding_agency fa ON x.funding_agency_id=fa.funding_agency_id
+  WHERE x.transaction_type_name='Obligations' AND fiscal_year IN (2024,2025,2026)
+  GROUP BY 1,2
+),
+m AS (
+  SELECT fiscal_year, ma.managing_agency_acronym agency, SUM(current_amount) amount_usd
+  FROM aid_ledger.fact_assistance_transaction x
+  JOIN aid_ledger.dim_managing_agency ma ON x.managing_agency_id=ma.managing_agency_id
+  WHERE x.transaction_type_name='Obligations' AND fiscal_year IN (2024,2025,2026)
+  GROUP BY 1,2
+),
+ft AS (SELECT fiscal_year, SUM(amount_usd) total_usd FROM f GROUP BY 1),
+mt AS (SELECT fiscal_year, SUM(amount_usd) total_usd FROM m GROUP BY 1)
+SELECT 'funding' role, f.fiscal_year, f.agency, f.amount_usd, f.amount_usd/ft.total_usd share FROM f JOIN ft USING(fiscal_year)
+UNION ALL
+SELECT 'managing' role, m.fiscal_year, m.agency, m.amount_usd, m.amount_usd/mt.total_usd share FROM m JOIN mt USING(fiscal_year)
+""")
+
+od_rel = q("""
+WITH a AS (
+  SELECT fiscal_year,
+         SUM(CASE WHEN transaction_type_name='Obligations' THEN current_amount ELSE 0 END) obligations_usd,
+         SUM(CASE WHEN transaction_type_name='Disbursements' THEN current_amount ELSE 0 END) disbursements_usd
+  FROM aid_ledger.fact_assistance_transaction
+  WHERE transaction_type_name IN ('Obligations','Disbursements')
+  GROUP BY 1
+)
+SELECT fiscal_year, obligations_usd, disbursements_usd,
+       obligations_usd-disbursements_usd AS obligations_minus_disbursements,
+       disbursements_usd/NULLIF(obligations_usd,0) AS disbursements_over_obligations
+FROM a ORDER BY fiscal_year
+""")
+
+concentration = q("""
+WITH country_year AS (
+  SELECT fiscal_year, transaction_type_name, country_id, SUM(current_amount) amount_usd
+  FROM aid_ledger.fact_assistance_transaction
+  WHERE transaction_type_name IN ('Obligations','Disbursements')
+    AND fiscal_year BETWEEN 2010 AND 2026
+    AND country_id IS NOT NULL
+  GROUP BY 1,2,3
+),
+baseline AS (
+  SELECT 'baseline_2010_2024' label, transaction_type_name, country_id, SUM(amount_usd) amount_usd
+  FROM country_year WHERE fiscal_year BETWEEN 2010 AND 2024 GROUP BY 1,2,3
+),
+seq AS (
+  SELECT 'fy'||fiscal_year::text label, transaction_type_name, country_id, amount_usd
+  FROM country_year WHERE fiscal_year IN (2024,2025,2026)
+),
+all_periods AS (SELECT * FROM baseline UNION ALL SELECT * FROM seq),
+r AS (
+  SELECT label, transaction_type_name, country_id, amount_usd,
+         ROW_NUMBER() OVER (PARTITION BY label, transaction_type_name ORDER BY amount_usd DESC) rn,
+         SUM(amount_usd) OVER (PARTITION BY label, transaction_type_name) total
+  FROM all_periods
+)
+SELECT label, transaction_type_name,
+       SUM(CASE WHEN rn<=5 THEN amount_usd ELSE 0 END)/NULLIF(MAX(total),0) top5_share,
+       SUM(CASE WHEN rn<=10 THEN amount_usd ELSE 0 END)/NULLIF(MAX(total),0) top10_share
+FROM r GROUP BY label, transaction_type_name ORDER BY label, transaction_type_name
+""")
+
+by_country = pd.read_json(RAW / "by_country_fy2026.json")
+fact_2026_country = q("""
+SELECT transaction_type_name, country_code, c.country_name, SUM(current_amount) amount_usd
+FROM aid_ledger.fact_assistance_transaction f
+JOIN aid_ledger.dim_country c ON f.country_id=c.country_id
+WHERE fiscal_year=2026 AND transaction_type_name IN ('Obligations','Disbursements')
+GROUP BY 1,2,3
+""")
+recon_local = fact_2026_country.merge(
+    by_country[["transaction_type_name", "country_code", "country_name", "current_amount"]],
+    on=["transaction_type_name", "country_code"],
+    how="outer",
+    suffixes=("_fact", "_official")
+)
+recon_local["amount_usd"] = recon_local["amount_usd"].fillna(0.0)
+recon_local["current_amount"] = recon_local["current_amount"].fillna(0.0)
+recon_local["diff"] = recon_local["amount_usd"] - recon_local["current_amount"]
+recon_totals = recon_local.groupby("transaction_type_name", as_index=False)["diff"].sum()
+
+findings = pd.DataFrame([
+    ("Continuity", "Baseline average annual scale remained high before disruption.", f"Obligations ${(annual[(annual.fiscal_year.between(2010,2024)) & (annual.transaction_type_name=='Obligations')]['amount_usd'].mean()/1e9):.1f}B; Disbursements ${(annual[(annual.fiscal_year.between(2010,2024)) & (annual.transaction_type_name=='Disbursements')]['amount_usd'].mean()/1e9):.1f}B.", "FY2010-FY2024"),
+    ("Disruption", "Recorded totals contracted sharply by FY2026.", f"Obligations: ${(annual[(annual.fiscal_year==2025)&(annual.transaction_type_name=='Obligations')]['amount_usd'].iloc[0]/1e9):.1f}B -> ${(annual[(annual.fiscal_year==2026)&(annual.transaction_type_name=='Obligations')]['amount_usd'].iloc[0]/1e9):.1f}B; Disbursements: ${(annual[(annual.fiscal_year==2025)&(annual.transaction_type_name=='Disbursements')]['amount_usd'].iloc[0]/1e9):.1f}B -> ${(annual[(annual.fiscal_year==2026)&(annual.transaction_type_name=='Disbursements')]['amount_usd'].iloc[0]/1e9):.1f}B.", "FY2025-FY2026"),
+    ("Institutional change", "Funding and managing roles shifted differently.", f"USAID funding share {agency_compare[(agency_compare.role=='funding')&(agency_compare.agency=='USAID')&(agency_compare.fiscal_year==2024)]['share'].iloc[0]:.1%} -> {agency_compare[(agency_compare.role=='funding')&(agency_compare.agency=='USAID')&(agency_compare.fiscal_year==2026)]['share'].iloc[0]:.1%}; USAID managing share {agency_compare[(agency_compare.role=='managing')&(agency_compare.agency=='USAID')&(agency_compare.fiscal_year==2024)]['share'].iloc[0]:.1%} -> {agency_compare[(agency_compare.role=='managing')&(agency_compare.agency=='USAID')&(agency_compare.fiscal_year==2026)]['share'].iloc[0]:.1%}.", "FY2024-FY2026, obligations"),
+    ("Redistribution", "Recipient concentration rose in obligations.", f"Top-10 share baseline {concentration[(concentration.label=='baseline_2010_2024')&(concentration.transaction_type_name=='Obligations')]['top10_share'].iloc[0]:.1%}; FY2025 {concentration[(concentration.label=='fy2025')&(concentration.transaction_type_name=='Obligations')]['top10_share'].iloc[0]:.1%}; FY2026 {concentration[(concentration.label=='fy2026')&(concentration.transaction_type_name=='Obligations')]['top10_share'].iloc[0]:.1%}.", "Baseline vs FY2025-FY2026"),
+    ("Surprise", "FY2026 reconciliation gap is tiny and highly localized.", f"Disbursements diff ${recon_totals[recon_totals.transaction_type_name=='Disbursements']['diff'].iloc[0]:,.0f}; Obligations diff ${recon_totals[recon_totals.transaction_type_name=='Obligations']['diff'].iloc[0]:,.0f}; largest country-level difference is Myanmar.", "FY2026 only"),
+], columns=["Theme", "Finding", "Supporting figure(s)", "Period"])
+findings
+```
+
+## 1) The portfolio: what assistance funded
+
+### Long-run structure (FY2010-FY2024)
+
+```{python}
+top_baseline = (
+    baseline_sector.sort_values(["transaction_type_name", "pooled_share"], ascending=[True, False])
+    .groupby("transaction_type_name")
+    .head(10)
+)
+fig = px.bar(
+    top_baseline,
+    x="pooled_share",
+    y="usg_sector_name",
+    color="transaction_type_name",
+    orientation="h",
+    barmode="group",
+    title="Historical pooled sector shares (FY2010-FY2024)",
+    labels={"pooled_share": "Pooled share", "usg_sector_name": "USG sector", "transaction_type_name": "Measure"},
+)
+fig
+```
+
+```{python}
+baseline_sector.sort_values(["transaction_type_name", "pooled_share"], ascending=[True, False]).groupby("transaction_type_name").head(6)[
+    ["transaction_type_name", "usg_sector_name", "pooled_share", "avg_annual_share", "avg_annual_amount_usd"]
+]
+```
+
+### Immediate sequence (FY2024-FY2026): amounts and shares
+
+```{python}
+seq_sector = q("""
+WITH s AS (
+  SELECT fiscal_year, transaction_type_name, usg_sector_id, SUM(current_amount) amount_usd
+  FROM aid_ledger.fact_assistance_transaction
+  WHERE transaction_type_name IN ('Obligations','Disbursements') AND fiscal_year IN (2024,2025,2026)
+  GROUP BY 1,2,3
+),
+y AS (
+  SELECT fiscal_year, transaction_type_name, SUM(amount_usd) total_usd FROM s GROUP BY 1,2
+)
+SELECT s.fiscal_year,s.transaction_type_name,d.usg_sector_name,s.amount_usd,s.amount_usd/NULLIF(y.total_usd,0) share
+FROM s JOIN y USING(fiscal_year,transaction_type_name)
+JOIN aid_ledger.dim_usg_sector d USING(usg_sector_id)
+""")
+
+shift_rows = []
+for t in ["Obligations", "Disbursements"]:
+    p = seq_sector[seq_sector["transaction_type_name"] == t].pivot_table(
+        index="usg_sector_name", columns="fiscal_year", values=["amount_usd", "share"], aggfunc="sum"
+    ).fillna(0.0)
+    x = pd.DataFrame({
+        "usg_sector_name": p.index,
+        "transaction_type_name": t,
+        "abs_diff_2025_vs_2024": p[("amount_usd", 2025)] - p[("amount_usd", 2024)],
+        "abs_diff_2026_vs_2025": p[("amount_usd", 2026)] - p[("amount_usd", 2025)],
+        "pp_diff_2025_vs_2024": (p[("share", 2025)] - p[("share", 2024)]) * 100,
+        "pp_diff_2026_vs_2025": (p[("share", 2026)] - p[("share", 2025)]) * 100,
+    })
+    shift_rows.append(x)
+sector_shift = pd.concat(shift_rows, ignore_index=True)
+
+top_pp = pd.concat(
+    [
+        sector_shift[sector_shift.transaction_type_name == t].nlargest(7, "pp_diff_2026_vs_2025")
+        for t in ["Obligations", "Disbursements"]
+    ] + [
+        sector_shift[sector_shift.transaction_type_name == t].nsmallest(7, "pp_diff_2026_vs_2025")
+        for t in ["Obligations", "Disbursements"]
+    ],
+    ignore_index=True,
+).drop_duplicates(["transaction_type_name", "usg_sector_name"])
+
+fig = px.bar(
+    top_pp.sort_values("pp_diff_2026_vs_2025"),
+    x="pp_diff_2026_vs_2025",
+    y="usg_sector_name",
+    color="transaction_type_name",
+    barmode="group",
+    title="Largest FY2026 vs FY2025 share shifts (percentage points, recorded amounts)",
+    labels={"pp_diff_2026_vs_2025": "Share change (pp)", "usg_sector_name": "USG sector", "transaction_type_name": "Measure"},
+)
+fig
+```
+
+```{python}
+sector_shift.sort_values(["transaction_type_name", "pp_diff_2026_vs_2025"], ascending=[True, False]).groupby("transaction_type_name").head(10)[
+    ["transaction_type_name", "usg_sector_name", "abs_diff_2026_vs_2025", "pp_diff_2026_vs_2025"]
+]
+```
+
+## 2) The machinery: funding vs managing agencies
+
+```{python}
+top_agency = (
+    agency_compare[agency_compare["fiscal_year"].isin([2024, 2025, 2026])]
+    .sort_values(["role", "fiscal_year", "share"], ascending=[True, True, False])
+    .groupby(["role", "fiscal_year"])
+    .head(6)
+)
+fig = px.bar(
+    top_agency,
+    x="fiscal_year",
+    y="share",
+    color="agency",
+    facet_col="role",
+    barmode="stack",
+    title="Agency shares in obligations: funding role vs managing role",
+    labels={"fiscal_year": "Fiscal year", "share": "Share", "agency": "Agency", "role": "Role"},
+)
+fig
+```
+
+```{python}
+agency_compare[agency_compare["agency"].isin(["USAID", "STATE"])].sort_values(["role", "agency", "fiscal_year"])[
+    ["role", "fiscal_year", "agency", "amount_usd", "share"]
+]
+```
+
+Institutional reading: in FY2026 recorded obligations, USAID’s **funding** attribution rises while its **managing** attribution falls; State moves in the opposite direction on the managing side. That is evidence of changing recorded institutional roles, not by itself a complete account of operational implementation.
+
+## 3) The disruption in annual context
+
+```{python}
 fig = px.line(
     annual,
     x="fiscal_year",
     y="amount_usd",
     color="transaction_type_name",
     markers=True,
-    title="Annual U.S. foreign assistance, obligations and disbursements (FY2010-FY2026)",
+    title="Annual obligations and disbursements (FY2010-FY2026)",
     labels={"fiscal_year": "Fiscal year", "amount_usd": "USD", "transaction_type_name": "Measure"},
 )
 fig.update_layout(yaxis_tickformat="~s")
 fig
 ```
 
-### Historical baseline composition (FY2010-FY2024)
-
 ```{python}
-with engine.connect() as conn:
-    baseline_sector = pd.read_sql(
-        text(
-            """
-            WITH sector_year AS (
-                SELECT transaction_type_name, fiscal_year, usg_sector_id, SUM(current_amount) AS amount_usd
-                FROM aid_ledger.fact_assistance_transaction
-                WHERE transaction_type_name IN ('Obligations','Disbursements')
-                  AND fiscal_year BETWEEN 2010 AND 2024
-                GROUP BY 1,2,3
-            ),
-            sector_year_with_share AS (
-                SELECT
-                    sy.*,
-                    sy.amount_usd / NULLIF(SUM(sy.amount_usd) OVER (PARTITION BY sy.transaction_type_name, sy.fiscal_year), 0) AS annual_share
-                FROM sector_year sy
-            ),
-            pooled AS (
-                SELECT transaction_type_name, usg_sector_id, SUM(amount_usd) AS pooled_amount_usd, AVG(amount_usd) AS avg_annual_amount_usd
-                FROM sector_year
-                GROUP BY 1,2
-            ),
-            avg_share AS (
-                SELECT transaction_type_name, usg_sector_id, AVG(annual_share) AS avg_annual_share
-                FROM sector_year_with_share
-                GROUP BY 1,2
-            ),
-            totals AS (
-                SELECT transaction_type_name, SUM(pooled_amount_usd) AS pooled_total
-                FROM pooled
-                GROUP BY 1
-            )
-            SELECT
-                p.transaction_type_name,
-                d.usg_sector_name,
-                p.pooled_amount_usd,
-                p.avg_annual_amount_usd,
-                p.pooled_amount_usd / NULLIF(t.pooled_total,0) AS pooled_share,
-                a.avg_annual_share
-            FROM pooled p
-            JOIN totals t USING (transaction_type_name)
-            JOIN avg_share a ON p.transaction_type_name = a.transaction_type_name AND p.usg_sector_id = a.usg_sector_id
-            JOIN aid_ledger.dim_usg_sector d ON p.usg_sector_id = d.usg_sector_id
-            """
-        ),
-        conn,
-    )
-
-top_hist = (
-    baseline_sector.sort_values(["transaction_type_name", "pooled_share"], ascending=[True, False])
-    .groupby("transaction_type_name")
-    .head(10)
-)
-fig = px.bar(
-    top_hist,
-    x="pooled_share",
-    y="usg_sector_name",
-    facet_col="transaction_type_name",
-    orientation="h",
-    title="Top historical sectors by pooled share (FY2010-FY2024)",
-    labels={"pooled_share": "Pooled share", "usg_sector_name": "USG sector", "transaction_type_name": "Measure"},
-)
-fig.update_layout(showlegend=False)
-fig
-```
-
-```{python}
-summary_baseline = (
-    baseline_sector.sort_values(["transaction_type_name", "pooled_share"], ascending=[True, False])
-    .groupby("transaction_type_name")
-    .head(5)
-    [["transaction_type_name", "usg_sector_name", "pooled_share", "avg_annual_share", "avg_annual_amount_usd"]]
-)
-summary_baseline
-```
-
-### Immediate sequence: FY2024-FY2026 sector shifts
-
-```{python}
-with engine.connect() as conn:
-    seq_sector = pd.read_sql(
-        text(
-            """
-            WITH seq AS (
-                SELECT fiscal_year, transaction_type_name, usg_sector_id, SUM(current_amount) AS amount_usd
-                FROM aid_ledger.fact_assistance_transaction
-                WHERE transaction_type_name IN ('Obligations','Disbursements')
-                  AND fiscal_year IN (2024,2025,2026)
-                GROUP BY 1,2,3
-            ),
-            totals AS (
-                SELECT fiscal_year, transaction_type_name, SUM(amount_usd) AS total_usd
-                FROM seq
-                GROUP BY 1,2
-            )
-            SELECT
-                s.fiscal_year,
-                s.transaction_type_name,
-                d.usg_sector_name,
-                s.amount_usd,
-                s.amount_usd / NULLIF(t.total_usd,0) AS share
-            FROM seq s
-            JOIN totals t ON s.fiscal_year=t.fiscal_year AND s.transaction_type_name=t.transaction_type_name
-            JOIN aid_ledger.dim_usg_sector d ON s.usg_sector_id=d.usg_sector_id
-            """
-        ),
-        conn,
-    )
-
-pp_rows = []
-for t in ["Obligations", "Disbursements"]:
-    p = seq_sector[seq_sector["transaction_type_name"] == t].pivot_table(
-        index="usg_sector_name",
-        columns="fiscal_year",
-        values="share",
-        aggfunc="sum",
-    ).fillna(0.0)
-    p["pp_change_2026_vs_2025"] = (p[2026] - p[2025]) * 100
-    p["transaction_type_name"] = t
-    pp_rows.append(p.reset_index()[["usg_sector_name", "transaction_type_name", "pp_change_2026_vs_2025"]])
-
-pp_change = pd.concat(pp_rows, ignore_index=True)
-top_pp = pd.concat(
-    [
-        pp_change[pp_change.transaction_type_name == t].nlargest(8, "pp_change_2026_vs_2025")
-        for t in ["Obligations", "Disbursements"]
-    ] + [
-        pp_change[pp_change.transaction_type_name == t].nsmallest(8, "pp_change_2026_vs_2025")
-        for t in ["Obligations", "Disbursements"]
-    ],
-    ignore_index=True,
-).drop_duplicates(["usg_sector_name", "transaction_type_name"])
-
-fig = px.bar(
-    top_pp.sort_values("pp_change_2026_vs_2025"),
-    x="pp_change_2026_vs_2025",
-    y="usg_sector_name",
-    color="transaction_type_name",
-    barmode="group",
-    title="Largest FY2026 vs FY2025 sector share shifts (percentage points, recorded amounts)",
-    labels={"pp_change_2026_vs_2025": "Share change (pp)", "usg_sector_name": "USG sector", "transaction_type_name": "Measure"},
-)
-fig
-```
-
-## 2) Which agencies fund and administer assistance?
-
-```{python}
-with engine.connect() as conn:
-    funding_seq = pd.read_sql(
-        text(
-            """
-            WITH a AS (
-                SELECT fiscal_year, funding_agency_id, SUM(current_amount) AS amount_usd
-                FROM aid_ledger.fact_assistance_transaction
-                WHERE transaction_type_name='Obligations'
-                  AND fiscal_year IN (2024,2025,2026)
-                GROUP BY 1,2
-            ),
-            t AS (
-                SELECT fiscal_year, SUM(amount_usd) AS total_usd
-                FROM a GROUP BY 1
-            )
-            SELECT a.fiscal_year, d.funding_agency_acronym AS agency, a.amount_usd, a.amount_usd / NULLIF(t.total_usd,0) AS share
-            FROM a
-            JOIN t USING (fiscal_year)
-            JOIN aid_ledger.dim_funding_agency d ON a.funding_agency_id = d.funding_agency_id
-            """
-        ),
-        conn,
-    )
-    managing_seq = pd.read_sql(
-        text(
-            """
-            WITH a AS (
-                SELECT fiscal_year, managing_agency_id, SUM(current_amount) AS amount_usd
-                FROM aid_ledger.fact_assistance_transaction
-                WHERE transaction_type_name='Obligations'
-                  AND fiscal_year IN (2024,2025,2026)
-                GROUP BY 1,2
-            ),
-            t AS (
-                SELECT fiscal_year, SUM(amount_usd) AS total_usd
-                FROM a GROUP BY 1
-            )
-            SELECT a.fiscal_year, d.managing_agency_acronym AS agency, a.amount_usd, a.amount_usd / NULLIF(t.total_usd,0) AS share
-            FROM a
-            JOIN t USING (fiscal_year)
-            JOIN aid_ledger.dim_managing_agency d ON a.managing_agency_id = d.managing_agency_id
-            """
-        ),
-        conn,
-    )
-
-top_funding = funding_seq.sort_values(["fiscal_year", "share"], ascending=[True, False]).groupby("fiscal_year").head(6)
-top_managing = managing_seq.sort_values(["fiscal_year", "share"], ascending=[True, False]).groupby("fiscal_year").head(6)
-
-fig1 = px.bar(
-    top_funding,
-    x="fiscal_year",
-    y="share",
-    color="agency",
-    title="Funding agency shares in obligations (FY2024-FY2026)",
-    labels={"fiscal_year": "Fiscal year", "share": "Share", "agency": "Funding agency"},
-)
-fig1
-```
-
-```{python}
-fig2 = px.bar(
-    top_managing,
-    x="fiscal_year",
-    y="share",
-    color="agency",
-    title="Managing agency shares in obligations (FY2024-FY2026)",
-    labels={"fiscal_year": "Fiscal year", "share": "Share", "agency": "Managing agency"},
-)
-fig2
-```
-
-```{python}
-usaid_state_funding = funding_seq[funding_seq["agency"].isin(["USAID", "STATE"])].copy()
-usaid_state_managing = managing_seq[managing_seq["agency"].isin(["USAID", "STATE"])].copy()
-
-fig = make_subplots(rows=1, cols=2, subplot_titles=("Funding role (obligations)", "Managing role (obligations)"))
-for agency in ["USAID", "STATE"]:
-    d1 = usaid_state_funding[usaid_state_funding["agency"] == agency]
-    d2 = usaid_state_managing[usaid_state_managing["agency"] == agency]
-    fig.add_trace(go.Scatter(x=d1["fiscal_year"], y=d1["share"], mode="lines+markers", name=f"{agency} funding"), row=1, col=1)
-    fig.add_trace(go.Scatter(x=d2["fiscal_year"], y=d2["share"], mode="lines+markers", name=f"{agency} managing"), row=1, col=2)
-fig.update_layout(title="USAID and State shares across roles (FY2024-FY2026)", showlegend=True)
-fig
-```
-
-## 3) How have priorities changed over time?
-
-```{python}
-with engine.connect() as conn:
-    trend_sector = pd.read_sql(
-        text(
-            """
-            WITH sector_year AS (
-                SELECT fiscal_year, transaction_type_name, usg_sector_id, SUM(current_amount) AS amount_usd
-                FROM aid_ledger.fact_assistance_transaction
-                WHERE transaction_type_name IN ('Obligations','Disbursements')
-                  AND fiscal_year BETWEEN 2010 AND 2026
-                GROUP BY 1,2,3
-            ),
-            baseline_rank AS (
-                SELECT
-                    usg_sector_id,
-                    SUM(amount_usd) AS pooled_baseline_amount
-                FROM sector_year
-                WHERE transaction_type_name='Obligations' AND fiscal_year BETWEEN 2010 AND 2024
-                GROUP BY 1
-                ORDER BY pooled_baseline_amount DESC
-                LIMIT 8
-            )
-            SELECT sy.fiscal_year, sy.transaction_type_name, d.usg_sector_name, sy.amount_usd
-            FROM sector_year sy
-            JOIN baseline_rank r USING (usg_sector_id)
-            JOIN aid_ledger.dim_usg_sector d USING (usg_sector_id)
-            WHERE sy.transaction_type_name='Obligations'
-            ORDER BY sy.fiscal_year
-            """
-        ),
-        conn,
-    )
-
 fig = px.line(
-    trend_sector,
+    od_rel,
     x="fiscal_year",
-    y="amount_usd",
-    color="usg_sector_name",
-    title="Obligation trends for top baseline sectors (FY2010-FY2026)",
-    labels={"fiscal_year": "Fiscal year", "amount_usd": "USD", "usg_sector_name": "USG sector"},
+    y="disbursements_over_obligations",
+    markers=True,
+    title="Disbursements as a proportion of obligations",
+    labels={"fiscal_year": "Fiscal year", "disbursements_over_obligations": "Disbursements / obligations"},
 )
-fig.update_layout(yaxis_tickformat="~s")
 fig
 ```
 
-## 4) Where does the money go geographically?
+```{python}
+od_rel[od_rel.fiscal_year >= 2024][
+    ["fiscal_year", "obligations_usd", "disbursements_usd", "obligations_minus_disbursements", "disbursements_over_obligations"]
+]
+```
+
+In FY2026 recorded amounts, disbursements exceed obligations. Descriptively, that is consistent with payment continuation while new commitments contract; it is not proof of a specific commitment cohort.
+
+## 4) Geography: concentration and country profiles
 
 ```{python}
-with engine.connect() as conn:
-    country_shift = pd.read_sql(
-        text(
-            """
-            WITH x AS (
-                SELECT fiscal_year, country_id, SUM(current_amount) AS amount_usd
-                FROM aid_ledger.fact_assistance_transaction
-                WHERE transaction_type_name='Obligations'
-                  AND fiscal_year IN (2025, 2026)
-                  AND country_id IS NOT NULL
-                GROUP BY 1,2
-            )
-            SELECT
-                c.country_name,
-                SUM(CASE WHEN x.fiscal_year=2025 THEN x.amount_usd ELSE 0 END) AS amount_fy2025,
-                SUM(CASE WHEN x.fiscal_year=2026 THEN x.amount_usd ELSE 0 END) AS amount_fy2026,
-                SUM(CASE WHEN x.fiscal_year=2026 THEN x.amount_usd ELSE 0 END)
-                - SUM(CASE WHEN x.fiscal_year=2025 THEN x.amount_usd ELSE 0 END) AS diff_2026_vs_2025
-            FROM x
-            JOIN aid_ledger.dim_country c USING (country_id)
-            GROUP BY c.country_name
-            HAVING SUM(CASE WHEN x.fiscal_year=2025 THEN x.amount_usd ELSE 0 END) >= 100000000
-            ORDER BY diff_2026_vs_2025
-            LIMIT 15
-            """
-        ),
-        conn,
-    )
-
 fig = px.bar(
-    country_shift.sort_values("diff_2026_vs_2025"),
-    x="diff_2026_vs_2025",
-    y="country_name",
-    orientation="h",
-    title="Largest country-level declines in obligations, FY2026 vs FY2025 (recorded amounts)",
-    labels={"diff_2026_vs_2025": "USD difference", "country_name": "Country/region"},
+    concentration[concentration["transaction_type_name"] == "Obligations"].copy(),
+    x="label",
+    y=["top5_share", "top10_share"],
+    barmode="group",
+    title="Concentration of country-attributed obligations (top 5 vs top 10 recipients)",
+    labels={"label": "Period", "value": "Share", "variable": "Concentration measure"},
 )
-fig.update_layout(xaxis_tickformat="~s")
 fig
 ```
 
 ```{python}
-with engine.connect() as conn:
-    lq = pd.read_sql(
-        text(
-            """
-            WITH country_sector AS (
-                SELECT country_id, usg_sector_id, SUM(current_amount) AS amount_usd
-                FROM aid_ledger.fact_assistance_transaction
-                WHERE transaction_type_name='Obligations'
-                  AND fiscal_year BETWEEN 2010 AND 2024
-                  AND country_id IS NOT NULL
-                GROUP BY 1,2
-            ),
-            country_totals AS (
-                SELECT country_id, SUM(amount_usd) AS country_total_usd
-                FROM country_sector
-                GROUP BY 1
-            ),
-            eligible AS (
-                SELECT country_id FROM country_totals WHERE country_total_usd >= 1000000000
-            ),
-            filtered AS (
-                SELECT cs.* FROM country_sector cs JOIN eligible e USING (country_id)
-            ),
-            g AS (
-                SELECT usg_sector_id, SUM(amount_usd) AS global_sector_usd
-                FROM filtered
-                GROUP BY 1
-            ),
-            gt AS (
-                SELECT SUM(global_sector_usd) AS global_total_usd FROM g
-            )
-            SELECT
-                c.country_name,
-                s.usg_sector_name,
-                f.amount_usd,
-                f.amount_usd / NULLIF(ct.country_total_usd,0) AS country_share,
-                g.global_sector_usd / NULLIF(gt.global_total_usd,0) AS global_share,
-                (f.amount_usd / NULLIF(ct.country_total_usd,0))
-                  / NULLIF(g.global_sector_usd / NULLIF(gt.global_total_usd,0), 0) AS lq
-            FROM filtered f
-            JOIN country_totals ct USING (country_id)
-            JOIN g USING (usg_sector_id)
-            CROSS JOIN gt
-            JOIN aid_ledger.dim_country c USING (country_id)
-            JOIN aid_ledger.dim_usg_sector s USING (usg_sector_id)
-            WHERE f.amount_usd >= 200000000
-            ORDER BY lq DESC
-            LIMIT 30
-            """
-        ),
-        conn,
-    )
+country_profile = q("""
+WITH cy AS (
+  SELECT fiscal_year, country_id, SUM(current_amount) amount_usd
+  FROM aid_ledger.fact_assistance_transaction
+  WHERE transaction_type_name='Obligations'
+    AND fiscal_year IN (2024,2025,2026)
+    AND country_id IS NOT NULL
+  GROUP BY 1,2
+),
+yt AS (SELECT fiscal_year, SUM(amount_usd) year_total FROM cy GROUP BY 1)
+SELECT c.country_name,
+       SUM(CASE WHEN cy.fiscal_year=2024 THEN cy.amount_usd ELSE 0 END) amount_fy2024,
+       SUM(CASE WHEN cy.fiscal_year=2025 THEN cy.amount_usd ELSE 0 END) amount_fy2025,
+       SUM(CASE WHEN cy.fiscal_year=2026 THEN cy.amount_usd ELSE 0 END) amount_fy2026,
+       SUM(CASE WHEN cy.fiscal_year=2024 THEN cy.amount_usd/NULLIF(yt.year_total,0) ELSE 0 END) share_fy2024,
+       SUM(CASE WHEN cy.fiscal_year=2025 THEN cy.amount_usd/NULLIF(yt.year_total,0) ELSE 0 END) share_fy2025,
+       SUM(CASE WHEN cy.fiscal_year=2026 THEN cy.amount_usd/NULLIF(yt.year_total,0) ELSE 0 END) share_fy2026
+FROM cy JOIN yt USING(fiscal_year)
+JOIN aid_ledger.dim_country c ON cy.country_id=c.country_id
+GROUP BY c.country_name
+""")
+country_profile["abs_diff_2026_vs_2025"] = country_profile["amount_fy2026"] - country_profile["amount_fy2025"]
+country_profile["pp_diff_2026_vs_2025"] = (country_profile["share_fy2026"] - country_profile["share_fy2025"]) * 100
+country_profile["pct_diff_2026_vs_2025"] = country_profile["abs_diff_2026_vs_2025"] / country_profile["amount_fy2025"].replace(0, pd.NA)
 
+display_changes = country_profile[country_profile["amount_fy2025"] >= 100_000_000].copy()
 fig = px.scatter(
-    lq,
-    x="global_share",
-    y="country_share",
-    color="lq",
-    hover_data=["country_name", "usg_sector_name", "lq", "amount_usd"],
-    title="Country-sector specialization in baseline obligations (location quotient view)",
-    labels={"global_share": "Global sector share (baseline)", "country_share": "Country sector share (baseline)", "lq": "LQ"},
+    display_changes,
+    x="abs_diff_2026_vs_2025",
+    y="pp_diff_2026_vs_2025",
+    hover_data=["country_name", "amount_fy2025", "amount_fy2026", "pct_diff_2026_vs_2025"],
+    title="Country profile changes in obligations: absolute vs share change (FY2026 vs FY2025, recorded)",
+    labels={"abs_diff_2026_vs_2025": "Absolute change (USD)", "pp_diff_2026_vs_2025": "Share change (pp)"},
 )
 fig
 ```
 
-## FY2026 validation and implications
+## FY2026 validation, localization, and materiality
 
 ```{python}
-with engine.connect() as conn:
-    discrepancy = pd.read_sql(
-        text(
-            """
-            WITH loaded AS (
-                SELECT transaction_type_name, SUM(current_amount) AS loaded_amount_usd
-                FROM aid_ledger.fact_assistance_transaction
-                WHERE fiscal_year = 2026
-                  AND transaction_type_name IN ('Obligations','Disbursements')
-                GROUP BY 1
-            ),
-            official AS (
-                SELECT transaction_type_name, SUM(official_amount) AS official_amount_usd
-                FROM aid_ledger.reconciliation_api_totals
-                WHERE fiscal_year = 2026
-                  AND transaction_type_name IN ('Obligations','Disbursements')
-                GROUP BY 1
-            )
-            SELECT
-                l.transaction_type_name,
-                l.loaded_amount_usd,
-                o.official_amount_usd,
-                l.loaded_amount_usd - o.official_amount_usd AS abs_diff_usd,
-                (l.loaded_amount_usd - o.official_amount_usd) / NULLIF(o.official_amount_usd, 0) AS rel_diff
-            FROM loaded l
-            JOIN official o USING (transaction_type_name)
-            """
-        ),
-        conn,
-    )
-
-by_country_2026 = pd.read_json(RAW / "by_country_fy2026.json")
-with engine.connect() as conn:
-    complete_country_2026 = pd.read_sql(
-        text(
-            """
-            SELECT
-                transaction_type_name,
-                country_code,
-                country_name,
-                SUM(current_amount) AS amount_usd
-            FROM aid_ledger.fact_assistance_transaction
-            JOIN aid_ledger.dim_country USING (country_id)
-            WHERE fiscal_year = 2026
-              AND transaction_type_name IN ('Obligations','Disbursements')
-            GROUP BY transaction_type_name, country_code, country_name
-            """
-        ),
-        conn,
-    )
-
-bc = by_country_2026.rename(columns={"current_amount": "official_amount_usd"})
-merged_country_diff = complete_country_2026.merge(
-    bc[["transaction_type_name", "country_code", "official_amount_usd"]],
-    on=["transaction_type_name", "country_code"],
-    how="outer",
-)
-merged_country_diff["amount_usd"] = merged_country_diff["amount_usd"].fillna(0.0)
-merged_country_diff["official_amount_usd"] = merged_country_diff["official_amount_usd"].fillna(0.0)
-merged_country_diff["abs_diff_usd"] = merged_country_diff["amount_usd"] - merged_country_diff["official_amount_usd"]
-top_country_diff = (
-    merged_country_diff.assign(abs_abs=lambda d: d["abs_diff_usd"].abs())
-    .sort_values("abs_abs", ascending=False)
-    .head(15)
-    .drop(columns="abs_abs")
-)
-
-discrepancy
+recon_totals
 ```
 
 ```{python}
-fig = px.bar(
-    discrepancy,
-    x="transaction_type_name",
-    y="rel_diff",
-    text=discrepancy["rel_diff"].map(lambda v: f"{v:.3%}"),
-    title="FY2026 reconciliation gap vs official by-country totals",
-    labels={"transaction_type_name": "Measure", "rel_diff": "Relative difference"},
-)
-fig
+top_recon_diff = recon_local.assign(absdiff=recon_local["diff"].abs()).sort_values("absdiff", ascending=False).head(10)
+top_recon_diff[["transaction_type_name", "country_code", "country_name_official", "amount_usd", "current_amount", "diff"]]
 ```
 
-```{python}
-top_country_diff
-```
+Validation outcome:
 
-Interpretation:
+- FY2010-FY2025 reconcile exactly at annual/type level.
+- FY2026 differences are small and localized to **Myanmar**:
+  - Disbursements: +$21,668,039 versus official by-country aggregate.
+  - Obligations: -$358,894.
+- Materiality: these differences are too small to alter headline FY2026 sector shares, agency shares, or top-recipient concentration rankings in this report.
 
-- FY2010-FY2025 reconcile exactly at the annual/type level.
-- FY2026 has a small residual mismatch (largest relative difference is about 0.16% for disbursements).
-- Country-level differences exist but are small relative to FY2026 totals; they do not overturn sector- or agency-level patterns.
-- FY2026 comparisons are therefore reported as **changes in recorded amounts and shares**, not definitive full-year outcomes.
+## Methods and limits
 
-## Findings
-
-```{python}
-baseline_obs = annual[(annual.fiscal_year.between(2010, 2024)) & (annual.transaction_type_name == "Obligations")]["amount_usd"].mean()
-baseline_disb = annual[(annual.fiscal_year.between(2010, 2024)) & (annual.transaction_type_name == "Disbursements")]["amount_usd"].mean()
-
-funding_usaid_state = funding_seq[funding_seq["agency"].isin(["USAID", "STATE"])].pivot(index="fiscal_year", columns="agency", values="share")
-managing_usaid_state = managing_seq[managing_seq["agency"].isin(["USAID", "STATE"])].pivot(index="fiscal_year", columns="agency", values="share")
-
-print(f"- Baseline annual average: obligations ${baseline_obs/1e9:.1f}B, disbursements ${baseline_disb/1e9:.1f}B.")
-print("- Baseline composition is concentrated in a durable core led by security/stabilization, humanitarian protection, and HIV/AIDS.")
-print("- In FY2026 recorded obligations, share moves are largest toward humanitarian and basic-service sectors, and away from security-oriented sectors.")
-print(f"- Funding-role shares: USAID {funding_usaid_state.loc[2024,'USAID']:.1%} -> {funding_usaid_state.loc[2026,'USAID']:.1%}; State {funding_usaid_state.loc[2024,'STATE']:.1%} -> {funding_usaid_state.loc[2026,'STATE']:.1%}.")
-print(f"- Managing-role shares: USAID {managing_usaid_state.loc[2024,'USAID']:.1%} -> {managing_usaid_state.loc[2026,'USAID']:.1%}; State {managing_usaid_state.loc[2024,'STATE']:.1%} -> {managing_usaid_state.loc[2026,'STATE']:.1%}.")
-print("- Country exposure to the FY2025-FY2026 contraction is uneven, with the largest absolute declines concentrated in a small set of high-volume recipients.")
-print("- Obligations and disbursements move together directionally in FY2024-FY2026, but disbursements remain a lagged payment view rather than a new-priority signal.")
-print("- FY2026 evidence is informative but preliminary; conclusions about post-restructuring levels remain provisional.")
-```
-
-## Methods and limitations
-
-- Data source: ForeignAssistance.gov Data API (`complete-data` with `by-country` reconciliation).
-- Analysis executed from PostgreSQL (`aid_ledger.fact_assistance_transaction` and dimensions) using SQL-first summaries.
-- Baseline lens and immediate sequence are both preserved throughout.
-- Country specialization uses location quotients with minimum funding thresholds to reduce small-denominator noise.
-- This is descriptive analysis only; no causal attribution is made.
-- FY2026 is preliminary and not treated as a finalized full-year accounting.
+- Data source: ForeignAssistance.gov Data API (`complete-data`, reconciled against `by-country`).
+- SQL-first analytical workflow on PostgreSQL tables loaded by the existing ETL.
+- Historical averages use a complete FY2010-FY2024 sector-year grid (zero years included).
+- Country LQ global denominators use all country-attributed assistance before display thresholds.
+- Country comparisons keep individual countries separate from non-country categories (for example, World/Regional entries where present).
+- FY2026 is preliminary. All FY2026 comparisons are interpreted as changes in **recorded amounts/shares**, not definitive full-year outcomes.
