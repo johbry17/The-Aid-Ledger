@@ -96,6 +96,40 @@ def dual_chart(fig_fn):
         f'<div class="light-content">{html_l}</div>'
         f'<div class="dark-content">{html_d}</div>'
     )
+
+
+# ── Sector display labels ─────────────────────────────────────────────────────
+# Maps full sector names to concise display labels for chart axes.
+# Full names are preserved in hover text and tables.
+SECTOR_DISPLAY_LABELS = {
+    "Stabilization Operations and Security Sector Reform": "Stabilization & Security Reform",
+    "Protection, Assistance and Solutions":               "Protection & Solutions",
+    "Macroeconomic Foundation for Growth":                "Macroeconomic Foundation",
+    "Democracy, Human Rights and Governance":             "Democracy, Rights & Governance",
+    "Direct Administrative Costs":                        "Administrative Costs",
+    "Education and Social Services":                      "Education & Social Services",
+    "Water Supply and Sanitation":                        "Water & Sanitation",
+    "Biodiversity/Natural Resources/Environment":         "Biodiversity & Environment",
+    "Family Planning and Reproductive Health":            "Family Planning & Reprod. Health",
+    "Conflict Management and Mitigation":                 "Conflict Mitigation",
+    "Pandemic Influenza and Other Emerging Threats (PIOET)": "Pandemic & Emerging Threats",
+}
+
+def sector_label(name: str) -> str:
+    return SECTOR_DISPLAY_LABELS.get(name, name)
+
+
+# ── Agency grouping ───────────────────────────────────────────────────────────
+# Maps raw agency acronyms to display labels; unmapped agencies → "Other agencies".
+FEATURED_AGENCY_LABELS = {
+    "USAID": "USAID",
+    "STATE": "State",
+    "DOD":   "DoD",
+    "USDOD": "DoD",
+}
+
+def agency_group_label(acronym: str) -> str:
+    return FEATURED_AGENCY_LABELS.get(acronym, "Other agencies")
 ```
 
 ```{python}
@@ -414,20 +448,23 @@ top_baseline = (
     .groupby("transaction_type_name")
     .head(10)
 )
+top_baseline = top_baseline.copy()
+top_baseline["sector_label"] = top_baseline["usg_sector_name"].map(sector_label)
 
 def _sector_chart(tmpl):
     fig = px.bar(
         top_baseline,
         x="pooled_share",
-        y="usg_sector_name",
+        y="sector_label",
         color="transaction_type_name",
         orientation="h",
         barmode="group",
+        custom_data=["usg_sector_name"],
         title="Top 10 sectors by pooled share (FY2010–2024)",
         labels={
-            "pooled_share":        "Pooled share of all transactions",
-            "usg_sector_name":     "USG sector",
-            "transaction_type_name": "Measure",
+            "pooled_share":           "Pooled share of all transactions",
+            "sector_label":           "USG sector",
+            "transaction_type_name":  "Measure",
         },
         template=tmpl,
         color_discrete_map={
@@ -439,10 +476,10 @@ def _sector_chart(tmpl):
         yaxis=dict(autorange="reversed", title=None),
         xaxis=dict(tickformat=".0%"),
         legend=dict(orientation="h", yanchor="bottom", y=1.01, xanchor="left", x=0),
-        margin=dict(l=240, r=20, t=60, b=50),
+        margin=dict(l=220, r=20, t=60, b=50),
         height=480,
     )
-    fig.update_traces(hovertemplate="%{y}<br>%{x:.1%}<extra></extra>")
+    fig.update_traces(hovertemplate="%{customdata[0]}<br>%{x:.1%}<extra></extra>")
     return fig
 
 dual_chart(_sector_chart)
@@ -539,18 +576,21 @@ top_pp = pd.concat(
        for t in ["Obligations","Disbursements"]],
     ignore_index=True,
 ).drop_duplicates(["transaction_type_name","usg_sector_name"])
+top_pp = top_pp.copy()
+top_pp["sector_label"] = top_pp["usg_sector_name"].map(sector_label)
 
 def _shift_chart(tmpl):
     fig = px.bar(
         top_pp.sort_values("pp_diff_2026_vs_2025"),
         x="pp_diff_2026_vs_2025",
-        y="usg_sector_name",
+        y="sector_label",
         color="transaction_type_name",
         barmode="group",
+        custom_data=["usg_sector_name"],
         title="Largest sector share shifts: FY2026 vs FY2025 (preliminary, recorded)",
         labels={
             "pp_diff_2026_vs_2025": "Share change (percentage points)",
-            "usg_sector_name":      "USG sector",
+            "sector_label":         "USG sector",
             "transaction_type_name": "Measure",
         },
         template=tmpl,
@@ -563,10 +603,10 @@ def _shift_chart(tmpl):
         yaxis=dict(autorange="reversed", title=None),
         xaxis=dict(title="Share change (percentage points)"),
         legend=dict(orientation="h", yanchor="bottom", y=1.01, xanchor="left", x=0),
-        margin=dict(l=240, r=20, t=60, b=50),
+        margin=dict(l=220, r=20, t=60, b=50),
         height=460,
     )
-    fig.update_traces(hovertemplate="%{y}<br>%{x:+.1f} pp<extra></extra>")
+    fig.update_traces(hovertemplate="%{customdata[0]}<br>%{x:+.1f} pp<extra></extra>")
     return fig
 
 dual_chart(_shift_chart)
@@ -588,29 +628,39 @@ The ForeignAssistance.gov data records both attributions separately for each tra
 
 ```{python}
 #| label: chart-agency-shares
-top_agency = (
-    agency_compare[agency_compare.fiscal_year.isin([2024,2025,2026])]
-    .sort_values(["role","fiscal_year","share"], ascending=[True,True,False])
-    .groupby(["role","fiscal_year"])
-    .head(6)
+# Group agencies: USAID, State, DoD individually; all others as "Other agencies"
+agency_grouped = (
+    agency_compare
+    .assign(agency_group=lambda d: d["agency"].map(agency_group_label))
+    .groupby(["role", "fiscal_year", "agency_group"], as_index=False)
+    .agg(amount_usd=("amount_usd", "sum"), share=("share", "sum"))
 )
+_AGENCY_ORDER = ["USAID", "State", "DoD", "Other agencies"]
 
 def _agency_chart(tmpl):
+    cmap = {
+        "USAID":          pio.templates[tmpl].layout.colorway[0],
+        "State":          pio.templates[tmpl].layout.colorway[1],
+        "DoD":            pio.templates[tmpl].layout.colorway[2],
+        "Other agencies": pio.templates[tmpl].layout.colorway[3],
+    }
     fig = px.bar(
-        top_agency,
+        agency_grouped,
         x="fiscal_year",
         y="share",
-        color="agency",
+        color="agency_group",
         facet_col="role",
         barmode="stack",
         title="USAID's funding share rose while its managing share fell (FY2024–2026, obligations)",
         labels={
-            "fiscal_year": "Fiscal year",
+            "fiscal_year":  "Fiscal year",
             "share":        "Share of obligations",
-            "agency":       "Agency",
+            "agency_group": "Agency",
             "role":         "Role",
         },
         template=tmpl,
+        category_orders={"agency_group": _AGENCY_ORDER},
+        color_discrete_map=cmap,
     )
     fig.update_layout(
         yaxis=dict(tickformat=".0%", title="Share of obligations"),
@@ -618,7 +668,7 @@ def _agency_chart(tmpl):
         legend=dict(orientation="h", yanchor="bottom", y=-0.25, xanchor="left", x=0),
         height=430,
     )
-    fig.for_each_annotation(lambda a: a.update(text=a.text.replace("role=","")))
+    fig.for_each_annotation(lambda a: a.update(text=a.text.split("=")[-1]))
     fig.update_traces(hovertemplate="%{x}<br>%{y:.1%}<extra>%{fullData.name}</extra>")
     return fig
 
@@ -626,7 +676,7 @@ dual_chart(_agency_chart)
 ```
 
 ::: {.caption-text}
-Top 6 agencies by share in each year and role. Denominator is agency-attributed obligations only (transactions with no agency attribution are excluded). Displayed agencies do not sum to 100%.
+USAID, State, and DoD are shown individually; all other agencies are consolidated as "Other agencies." "Other agencies" is an aggregate of multiple individual agencies, not a single entity. Denominator is agency-attributed obligations only (transactions with no agency attribution are excluded). Shares shown are of agency-attributed obligations; USAID + State + DoD + Other agencies sums to the total attributed share.
 :::
 
 The divergence in USAID's two roles in FY2026 is striking. The agency's **funding** attribution — what share of recorded obligations designated USAID as the appropriations source — rose from **`{python} f"{_usaid_fund_24:.1%}"`** in FY2024 to **`{python} f"{_usaid_fund_26:.1%}"`** by FY2026. Meanwhile, its **managing** attribution fell from **`{python} f"{_usaid_mgmt_24:.1%}"`** to **`{python} f"{_usaid_mgmt_26:.1%}"`** over the same period.
@@ -634,19 +684,20 @@ The divergence in USAID's two roles in FY2026 is striking. The agency's **fundin
 ```{python}
 #| label: table-usaid-state
 (
-    agency_compare[agency_compare.agency.isin(["USAID","STATE"])]
-    .sort_values(["role","agency","fiscal_year"])
-    [["role","fiscal_year","agency","amount_usd","share"]]
+    agency_compare[agency_compare["agency"].isin(FEATURED_AGENCY_LABELS.keys())]
+    .assign(agency_display=lambda d: d["agency"].map(FEATURED_AGENCY_LABELS))
+    .sort_values(["role","agency_display","fiscal_year"])
+    [["role","fiscal_year","agency_display","amount_usd","share"]]
     .assign(
         amount_usd = lambda d: d["amount_usd"].map("${:,.0f}".format),
         share      = lambda d: d["share"].map("{:.1%}".format),
     )
     .rename(columns={
-        "role":        "Role",
-        "fiscal_year": "FY",
-        "agency":      "Agency",
-        "amount_usd":  "Amount (USD)",
-        "share":       "Share of obligations",
+        "role":          "Role",
+        "fiscal_year":   "FY",
+        "agency_display":"Agency",
+        "amount_usd":    "Amount (USD)",
+        "share":         "Share of obligations",
     })
     .style.hide(axis="index")
 )
@@ -1060,7 +1111,7 @@ What it does show is that the financial record of U.S. foreign assistance change
 
 **Sector denominators.** Sector shares use the total of all transactions in the given period as the denominator, including transactions without a USG sector classification. Unclassified transactions contribute to the denominator but not to any sector's share, so sector shares do not sum to 100%.
 
-**Agency shares.** The displayed top-N agencies for each role do not sum to 100%. The denominator for agency shares is agency-attributed obligations only — transactions with no recorded funding or managing agency are excluded from both numerator and denominator. Shares are computed separately for the funding role and the managing role; a single transaction has both a funding attribution and a managing attribution.
+**Agency shares.** USAID, State, and DoD are shown individually; all other agencies are consolidated as "Other agencies" (an aggregate, not a single entity). Shares sum to the total of agency-attributed obligations. The denominator is agency-attributed obligations only — transactions with no recorded funding or managing agency are excluded from both numerator and denominator. Shares are computed separately for the funding role and the managing role; a single transaction has both a funding attribution and a managing attribution.
 
 **Country denominators.** Country-level concentration shares use country-attributed transactions only. World and regional aggregate entries — which have country IDs in a separate high-numbered range in the source data — are excluded from both numerator and denominator. The country scatter charts include World and regional entries in the display since they are legitimate recipients, but they are excluded from concentration calculations. This distinction is important when evaluating concentration metrics.
 
@@ -1074,6 +1125,39 @@ What it does show is that the financial record of U.S. foreign assistance change
 - Negative obligation amounts exist in the data (representing deobligations). These are preserved as reported; they reduce totals in the aggregations and in the counts of obligations recorded.
 - Country classifications (income group, region) in this dataset reflect the groupings in the source API and may not match current World Bank classifications for all years.
 - The API returns `Appropriated and Planned` and `President's Budget Requests` transaction types for FY2010–FY2024. These are budget planning categories, not financial flows. They are stored in the fact table but excluded from all calculations in this report, which uses only Obligations and Disbursements.
+
+```{python}
+#| label: export-figures
+#| echo: false
+# Export selected figures as PNGs for README and other uses.
+# Requires kaleido (see requirements.txt). Re-runs on every render.
+_FIG_DIR = project_root / "reports" / "output" / "figures"
+_FIG_DIR.mkdir(parents=True, exist_ok=True)
+
+_EXPORTS = [
+    ("annual_trend",                   _annual_chart),
+    ("agency_shares",                  _agency_chart),
+    ("baseline_sectors",               _sector_chart),
+    ("concentration",                  _conc_chart),
+    ("disbursements_over_obligations", _od_chart),
+    ("sector_shifts",                  _shift_chart),
+    ("country_changes_full",           _scatter_full),
+]
+
+try:
+    for _fname, _fn in _EXPORTS:
+        for _theme in ("obs_light", "obs_dark"):
+            _suffix = _theme.split("_")[1]
+            _fig = _fn(_theme)
+            _h = _fig.layout.height or 480
+            pio.write_image(
+                _fig,
+                str(_FIG_DIR / f"{_fname}_{_suffix}.png"),
+                width=1100, height=_h, scale=2,
+            )
+except Exception as _e:
+    print(f"Figure export failed: {_e}\nEnsure kaleido is installed (pip install kaleido).")
+```
 
 ```{python}
 #| label: dispose-engine
