@@ -1,8 +1,34 @@
+"""
+Aid Ledger ETL pipeline.
+
+Orchestrates the full extract-load-validate workflow for the
+ForeignAssistance.gov dataset:
+
+  1. Extract — fetch complete-data and by-country paginated API responses
+     for each fiscal year; write raw JSONL and JSON files; capture
+     extraction metadata and OpenAPI snapshot.
+
+  2. Load — bootstrap the PostgreSQL schema; truncate existing data;
+     copy raw records into staging; promote distinct dimension values;
+     insert fact records with proper foreign keys and date casting.
+
+  3. Validate — aggregate fact table totals and compare against official
+     by-country API totals; write a validation_report.json; emit a
+     stderr warning if any fiscal year/type pair fails to reconcile.
+
+Run via scripts/run_pipeline.py or directly:
+    python -m aid_ledger.pipeline [--start-year N] [--end-year N] [--skip-extract]
+
+The pipeline is designed for safe full-refresh reruns: all target tables
+are truncated before loading, and a new run_id UUID is recorded each time.
+"""
+
 from __future__ import annotations
 
 import argparse
 import gzip
 import json
+import sys
 import uuid
 from io import StringIO
 from decimal import Decimal
@@ -25,6 +51,12 @@ VALIDATION_REPORT = "validation_report.json"
 
 
 class AidLedgerPipeline:
+    """Full ETL pipeline for ForeignAssistance.gov data.
+
+    Covers extraction (API fetch), loading (staging → dimensions → fact), and
+    validation (reconciliation against official by-country API aggregates).
+    """
+
     def __init__(self, start_year: int, end_year: int, skip_extract: bool = False) -> None:
         self.start_year = start_year
         self.end_year = end_year
@@ -36,10 +68,19 @@ class AidLedgerPipeline:
         self.run_id = str(uuid.uuid4())
 
     def ensure_directories(self) -> None:
+        """Create raw and processed data directories if they don't exist."""
         RAW_DIR.mkdir(parents=True, exist_ok=True)
         PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
 
     def extract(self) -> dict[str, Any]:
+        """Fetch all fiscal year data from the API and write raw snapshot files.
+
+        For each year: fetches complete-data (transaction-level, paginated) and
+        by-country (official aggregate, used for reconciliation). Writes
+        compressed JSONL and plain JSON respectively. Also captures frontend
+        reporting metadata and the OpenAPI spec snapshot. Returns the extraction
+        manifest dict and writes it to data/processed/.
+        """
         extraction_manifest: dict[str, Any] = {
             "run_id": self.run_id,
             "source_base_url": "https://foreignassistance.gov/api/data-api",
@@ -79,6 +120,15 @@ class AidLedgerPipeline:
         return extraction_manifest
 
     def _normalize_transactions_df(self, frame: pd.DataFrame) -> pd.DataFrame:
+        """Coerce API response columns to the expected PostgreSQL types.
+
+        The API returns all values as strings or JSON primitives. This method:
+        - Converts identifier/count columns to nullable Int64 (preserves NaN).
+        - Converts monetary amounts to float64 via pd.to_numeric, NOT Int64,
+          so any decimal portion is preserved rather than truncated.
+        - Replaces NaN in text columns with None for clean COPY NULL handling.
+        - Stamps the run_id and load timestamp for ETL lineage.
+        """
         integer_columns = [
             "country_id",
             "region_id",
@@ -92,15 +142,14 @@ class AidLedgerPipeline:
             "dac_purpose_code",
             "assistance_category_id",
             "transaction_type_id",
-            "current_amount",
-            "constant_amount",
+            # current_amount and constant_amount are monetary: converted below
+            # via numeric_columns to preserve any decimal portion.
             "funding_agency_id",
             "aid_type_group_id",
             "usg_sector_id",
             "submission_id",
             "usg_category_id",
             "fiscal_year",
-            "transaction_type_id",
         ]
         numeric_columns = [
             "current_amount",
@@ -124,6 +173,13 @@ class AidLedgerPipeline:
         return frame
 
     def _copy_to_staging(self, frame: pd.DataFrame) -> None:
+        """Bulk-load a normalised DataFrame into stg_transactions via COPY.
+
+        Uses psycopg2's copy_expert for maximum throughput. The DataFrame is
+        written as CSV to an in-memory buffer; NULL values are represented as
+        empty strings (FORMAT CSV, NULL ''). The raw connection is released
+        in a finally block so connection pool state is clean on error.
+        """
         target_columns = [
             "country_id",
             "country_code",
@@ -221,6 +277,14 @@ class AidLedgerPipeline:
             raw_conn.close()
 
     def load(self) -> None:
+        """Bootstrap schema, truncate existing data, and load from raw snapshots.
+
+        Runs schema.sql (idempotent CREATE IF NOT EXISTS), truncates all
+        target tables in dependency order, inserts the ETL run record, then
+        iterates over fiscal years: reads each compressed JSONL file, normalises
+        types, copies to staging, and finally promotes staging to dimensions and
+        fact. Calls _run_validations() at the end.
+        """
         bootstrap_schema(self.engine)
 
         with self.engine.begin() as connection:
@@ -409,6 +473,13 @@ class AidLedgerPipeline:
         self._run_validations()
 
     def _load_api_reconciliation_totals(self) -> None:
+        """Read by-country raw snapshots and insert official aggregates.
+
+        Each by-country JSON file contains one row per country × transaction
+        type with the official current_amount. Summing by fiscal year and type
+        produces the benchmark totals used to validate the fact table. The
+        grouped results are inserted into reconciliation_api_totals.
+        """
         rows: list[dict[str, Any]] = []
         for year in self.years:
             country_path = RAW_DIR / RAW_COUNTRY_TEMPLATE.format(year=year)
@@ -442,6 +513,17 @@ class AidLedgerPipeline:
         )
 
     def _run_validations(self) -> None:
+        """Load official by-country totals, compute reconciliation, and write report.
+
+        The reconciliation uses a FULL OUTER JOIN so that years or transaction
+        types present on only one side are surfaced as discrepancies rather than
+        silently dropped. FY2010-FY2025 have historically reconciled exactly;
+        small FY2026 differences (localised to Myanmar) are expected and
+        documented in the validation report.
+
+        A stderr warning is printed if any mismatch exceeds the 0.01 rounding
+        threshold, so pipeline failures are visible in CI/terminal output.
+        """
         self._load_api_reconciliation_totals()
 
         with self.engine.begin() as connection:
@@ -458,11 +540,11 @@ class AidLedgerPipeline:
                     )
                     SELECT
                         :run_id,
-                        fact_totals.fiscal_year,
-                        fact_totals.transaction_type_name,
-                        fact_totals.loaded_amount,
-                        api_totals.official_amount,
-                        fact_totals.loaded_amount - api_totals.official_amount AS difference_amount
+                        COALESCE(fact_totals.fiscal_year,   api_totals.fiscal_year)           AS fiscal_year,
+                        COALESCE(fact_totals.transaction_type_name, api_totals.transaction_type_name) AS transaction_type_name,
+                        COALESCE(fact_totals.loaded_amount,   0::numeric(18,2))               AS loaded_amount,
+                        COALESCE(api_totals.official_amount,  0::numeric(18,2))               AS official_amount,
+                        COALESCE(fact_totals.loaded_amount,   0) - COALESCE(api_totals.official_amount, 0) AS difference_amount
                     FROM (
                         SELECT
                             fiscal_year,
@@ -472,11 +554,20 @@ class AidLedgerPipeline:
                         WHERE run_id = :run_id
                         GROUP BY fiscal_year, transaction_type_name
                     ) AS fact_totals
-                    INNER JOIN aid_ledger.reconciliation_api_totals api_totals
-                        ON fact_totals.fiscal_year = api_totals.fiscal_year
+                    FULL OUTER JOIN (
+                        SELECT
+                            fiscal_year,
+                            transaction_type_name,
+                            SUM(official_amount)::numeric(18,2) AS official_amount
+                        FROM aid_ledger.reconciliation_api_totals
+                        WHERE run_id = :run_id
+                        GROUP BY fiscal_year, transaction_type_name
+                    ) AS api_totals
+                        ON fact_totals.fiscal_year          = api_totals.fiscal_year
                        AND fact_totals.transaction_type_name = api_totals.transaction_type_name
-                       AND api_totals.run_id = :run_id
-                    ORDER BY fact_totals.fiscal_year, fact_totals.transaction_type_name
+                    ORDER BY
+                        COALESCE(fact_totals.fiscal_year,   api_totals.fiscal_year),
+                        COALESCE(fact_totals.transaction_type_name, api_totals.transaction_type_name)
                     """
                 ),
                 {"run_id": self.run_id},
@@ -557,7 +648,21 @@ class AidLedgerPipeline:
 
         (PROCESSED_DIR / VALIDATION_REPORT).write_text(json.dumps(report, indent=2), encoding="utf-8")
 
+        if mismatches:
+            mismatch_summary = "; ".join(
+                f"FY{row['fiscal_year']} {row['transaction_type_name']}: "
+                f"{float(row['difference_amount']):+,.0f}"
+                for row in mismatches
+            )
+            print(
+                f"\nWARNING: Reconciliation found {len(mismatches)} mismatch(es):\n"
+                f"  {mismatch_summary}\n"
+                f"  Review {PROCESSED_DIR / VALIDATION_REPORT} for details.\n",
+                file=sys.stderr,
+            )
+
     def run(self) -> None:
+        """Run the full ETL pipeline: extract (unless skipped), load, and validate."""
         self.ensure_directories()
         if not self.skip_extract:
             self.extract()
@@ -565,6 +670,7 @@ class AidLedgerPipeline:
 
 
 def parse_args() -> argparse.Namespace:
+    """Parse command-line arguments for the pipeline entry point."""
     parser = argparse.ArgumentParser(description="Run the Aid Ledger ForeignAssistance.gov ETL pipeline.")
     parser.add_argument("--start-year", type=int, default=2010)
     parser.add_argument("--end-year", type=int, default=2026)

@@ -1,59 +1,72 @@
 # The Aid Ledger: R.I.P., USAID
 
-Data pipeline for analyzing U.S. foreign assistance composition around the 2025 USAID restructuring period, using ForeignAssistance.gov API data.
+A reproducible data-journalism project examining U.S. foreign assistance before and after the 2025 USAID restructuring, using ForeignAssistance.gov API data.
+
+## What this project does
+
+This project builds an end-to-end analytical pipeline — API extraction, PostgreSQL data warehouse, SQL analysis, and a Quarto publication — to answer a descriptive question: What did U.S. foreign assistance fund across FY2010–2026, who was attributed as funding and managing agencies, where did it go, and what do the preliminary FY2026 numbers show?
+
+**Demonstrates:**
+- API data acquisition with pagination, retry logic, and extraction manifests
+- Python ETL with staging → dimensional → fact loading into PostgreSQL
+- PostgreSQL relational modeling (`NUMERIC(18,2)` financial precision, FK constraints, indexed analytical queries)
+- Data quality: full OUTER JOIN reconciliation against official API aggregates
+- SQL analytical library with documented query intent and denominator choices
+- Plotly data visualization with dual light/dark Observatory theming
+- Data storytelling in Quarto: narrative, findings-first chart titles, methods transparency
 
 ## Scope
 
-- Focus: recipient countries, managing/funding agencies, sectors, fiscal years, obligations, and disbursements.
-- Coverage target: FY2010-FY2026 (FY2026 is included as a partial reporting year).
-- Deliverable: reproducible extraction + ETL into PostgreSQL, with data quality checks and analytical SQL.
+- Coverage: FY2010–FY2026 (FY2026 is a partial reporting year).
+- Measures: Obligations (commitments) and Disbursements (payments), kept separate throughout.
+- Analysis dimensions: recipient countries, managing agencies, funding agencies, USG sector classification.
 
 ## Data source
 
-- API docs/UI host: `https://foreignassistance.gov/api-docs`
-- API base used by this project: `https://foreignassistance.gov/api/data-api`
-- Primary endpoint (transaction-level): `complete-data.json`
+- API UI: `https://foreignassistance.gov/api-docs`
+- API base: `https://foreignassistance.gov/api/data-api`
+- Primary endpoint (transaction-level): `complete-data.json` — ~1.2M records across FY2010–2026
 - Reconciliation endpoint (official aggregate): `by-country.json`
-
-### Why transaction-level data
-
-The `complete-data` endpoint is practical for portfolio-scale ETL: ~1.2M records across FY2010-FY2026, paginated with `per_page` max 1000. This supports all required analysis dimensions while preserving obligations/disbursements separation.
 
 ## Repository structure
 
 ```text
 .
 ├─ data/
-│  ├─ raw/                  # raw JSON snapshots (gitignored except .gitkeep)
-│  └─ processed/            # manifests + validation reports
+│  ├─ raw/                       # Raw API snapshots (gitignored except .gitkeep)
+│  │  └─ foreignassistance/      # complete_data_fyNNNN.jsonl.gz + by_country_fyNNNN.json
+│  └─ processed/                 # Extraction manifest and validation report (gitignored)
+├─ docs/                         # Rendered Quarto HTML site (committed)
+├─ reports/
+│  ├─ index.qmd                  # Quarto source document
+│  ├─ scripts/
+│  │  └─ site.js                 # Copyright year update + scroll helper
+│  └─ themes/                    # Observatory SCSS themes (light + dark variants)
+│     ├─ _base.scss              # Shared components
+│     ├─ observatory-light.scss
+│     └─ observatory-dark.scss
 ├─ scripts/
-│  └─ run_pipeline.py       # command entrypoint
+│  └─ run_pipeline.py            # Pipeline entry point
 ├─ sql/
-│  ├─ schema.sql            # PostgreSQL schema DDL
-│  └─ analysis_queries.sql  # analytical SQL
+│  ├─ schema.sql                 # PostgreSQL DDL (all tables + indexes)
+│  └─ analysis_queries.sql       # Analytical SQL reference library (not auto-executed)
 ├─ src/
 │  └─ aid_ledger/
-│     ├─ api.py
-│     ├─ config.py
-│     ├─ database.py
-│     └─ pipeline.py
-├─ docs/                    # Rendered Quarto site
-├─ _quarto.yml
-├─ reports/
-│  ├─ scripts/
-│  ├─ themes/
-│  └─ index.qmd                # Quarto report
-├─ LICENSE.md
-├─ LICENSE-CODE.md
+│     ├─ api.py                  # ForeignAssistance.gov API client
+│     ├─ config.py               # Settings from .env, path constants
+│     ├─ database.py             # SQLAlchemy engine + schema bootstrapper
+│     └─ pipeline.py             # Full ETL pipeline class
+├─ _quarto.yml                   # Quarto site configuration
+├─ requirements.txt
 ├─ .env.example
-└─ requirements.txt
+└─ LICENSE.md / LICENSE-CODE.md
 ```
 
 ## Setup
 
-1. Create and populate `.env` from `.env.example`.
-2. Create a Python environment and install dependencies.
-3. Ensure PostgreSQL is running and accessible with the `.env` credentials.
+1. Clone the repository and copy `.env.example` to `.env`.
+2. Fill in your PostgreSQL credentials in `.env`.
+3. Create a Python environment and install dependencies.
 
 ```powershell
 python -m venv .venv
@@ -62,106 +75,107 @@ python -m venv .venv
 
 ## Environment variables
 
-`.env` keys:
+| Variable | Description |
+|---|---|
+| `DB_HOST` | PostgreSQL host (e.g. `localhost`) |
+| `DB_PORT` | Port (default `5432`) |
+| `DB_NAME` | Database name |
+| `DB_USER` | Username |
+| `DB_PASSWORD` | Password |
 
-- `DB_HOST`
-- `DB_PORT`
-- `DB_NAME`
-- `DB_USER`
-- `DB_PASSWORD`
-
-Credentials are read via `python-dotenv`; they are never hardcoded.
+Credentials are read via `python-dotenv`. They are never hardcoded.
 
 ## Run the pipeline
+
+Full extraction and load (FY2010–2026):
 
 ```powershell
 .\.venv\Scripts\python scripts\run_pipeline.py --start-year 2010 --end-year 2026
 ```
 
-If raw files already exist and you only want to reload PostgreSQL:
+Reload from existing raw files (skips API extraction):
 
 ```powershell
 .\.venv\Scripts\python scripts\run_pipeline.py --start-year 2010 --end-year 2026 --skip-extract
 ```
 
-What this does:
+**What the pipeline does:**
 
-1. Extracts raw paginated transaction data per fiscal year from `complete-data.json`.
-2. Extracts `by-country.json` for reconciliation.
-3. Saves raw files locally under `data/raw/foreignassistance/`.
-4. Loads to PostgreSQL (`aid_ledger` schema) through staging + dimensional/fact tables.
-5. Runs reconciliation checks against official by-country aggregates.
-6. Writes artifacts to `data/processed/`:
-   - `extraction_manifest.json`
-   - `validation_report.json`
+1. Fetches paginated transaction data per fiscal year from `complete-data.json`.
+2. Fetches `by-country.json` per year for reconciliation.
+3. Saves raw files under `data/raw/foreignassistance/`.
+4. Loads data into PostgreSQL (`aid_ledger` schema) via staging → dimension → fact tables.
+5. Runs a full-outer-join reconciliation against official by-country API aggregates.
+6. Writes two artifacts to `data/processed/`:
+   - `extraction_manifest.json` — record counts, pagination metadata, frontend reporting status, OpenAPI snapshot
+   - `validation_report.json` — row counts, reconciliation results, pass/fail flag
+
+A stderr warning is printed if any fiscal year/transaction type fails reconciliation.
 
 ## Rerun behavior
 
-The pipeline is designed for safe reruns (full refresh):
+The pipeline is designed for safe full-refresh reruns:
 
-- Existing target tables in `aid_ledger` are truncated.
-- Data is reloaded from fresh extraction for the selected fiscal-year range.
-- A new ETL `run_id` is recorded in `aid_ledger.etl_run`.
+- All `aid_ledger` tables are truncated before each load.
+- Data is reloaded from raw snapshot files for the requested fiscal-year range.
+- A new ETL `run_id` (UUID) is recorded in `aid_ledger.etl_run` on each run.
 
 ## Data model
 
-- `aid_ledger.dim_country`
-- `aid_ledger.dim_managing_agency`
-- `aid_ledger.dim_funding_agency`
-- `aid_ledger.dim_usg_sector`
-- `aid_ledger.fact_assistance_transaction`
-- Support tables: `stg_transactions`, `etl_run`, `reconciliation_api_totals`, `dq_reconciliation_results`
+| Table | Purpose |
+|---|---|
+| `etl_run` | One row per pipeline execution; links all loaded data to its extraction |
+| `stg_transactions` | Verbatim staging of every API field |
+| `dim_country` | Recipient countries with region and income group |
+| `dim_managing_agency` | Agencies that managed programs |
+| `dim_funding_agency` | Agencies attributed as funding sources |
+| `dim_usg_sector` | USG sector classification (category → sector) |
+| `fact_assistance_transaction` | One row per transaction; foreign keys to all dimension tables |
+| `reconciliation_api_totals` | Official totals from the by-country API endpoint |
+| `dq_reconciliation_results` | Loaded vs. official totals per fiscal year / transaction type |
 
-The fact table preserves transaction type (`Obligations` vs `Disbursements`) explicitly.
-
-## Validation and quality checks
-
-Implemented checks:
-
-- Fiscal-year coverage in loaded fact table.
-- Reconciliation of fact totals to official `by-country` API totals by FY and transaction type.
-- Validation output persisted in `data/processed/validation_report.json`.
+Monetary amounts use `NUMERIC(18,2)` throughout to avoid floating-point accumulation.
 
 ## Analytical SQL
 
-Use queries in `sql/analysis_queries.sql` to answer:
+`sql/analysis_queries.sql` is a reference library documenting the analytical logic for all queries used in the report. It is **not** automatically executed by the pipeline or the Quarto report (the report runs equivalent inline queries). Consult this file when auditing report results or extending the analysis.
 
-- Distribution across sectors
-- Managing agencies by sector
-- Sectoral composition over time
-- Country-level distinctive compositions
-- Changes between FY2025 and FY2026 (with FY2026 partial framing)
+Queries cover: sector composition, agency roles, annual trends, country concentration, country-sector specialization (location quotient), and reconciliation.
 
-## Publication
-
-Single-page Quarto publication source:
-
-- `reports/index.qmd`
-
-Render to `docs/`:
+## Render the report
 
 ```powershell
 quarto render
 ```
 
-Rendered output:
+Output is written to `docs/index.html`. The report supports light and dark modes via the Observatory SCSS themes; Plotly charts are rendered in matching themes via CSS toggling.
 
-- `docs/index.html`
+## Validation
 
-## Definitions and limitations
+FY2010–2025 reconcile exactly against official API aggregates. FY2026 shows two small discrepancies localized to Myanmar:
 
-- `transaction_type_name = Obligations` and `Disbursements` are distinct measures and should not be combined unless explicitly intended.
-- FY2026 is treated as **partial/in-progress reporting** (frontend metadata indicators and lower record volume vs prior years).
-- Data quality reflects source updates from ForeignAssistance.gov and may change as source systems revise records.
+- Disbursements: +$21.7M (0.158% of FY2026 total)
+- Obligations: −$359K (0.005% of FY2026 total)
+
+These differences do not affect any headline finding.
+
+## Definitions
+
+- **Obligations** — formal commitments to spend (recorded when funds are awarded).
+- **Disbursements** — actual cash payments made.
+- **FY2026** — partial reporting year. Figures will change as reporting continues.
+- **Funding agency** — agency attributed as the appropriations/budget source.
+- **Managing agency** — agency responsible for executing and managing programs.
+- These two roles are frequently different for the same transaction.
 
 ## License
 
-Original written content, documentation, and visualizations are licensed under [CC BY 4.0](LICENSE.md). Source code is licensed separately under the [MIT License](LICENSE-CODE).
-
-Third-party data and materials are subject to their respective licenses and terms of use.
+Original written content, documentation, and visualizations: [CC BY 4.0](LICENSE.md).
+Source code: [MIT License](LICENSE-CODE.md).
+Third-party data subject to ForeignAssistance.gov terms of use.
 
 ## Author
 
-Bryan Johns, December 2026 
-[bryan.johns@informedwanderer.com](mailto:bryan.johns@informedwanderer.com) | [LinkedIn](https://www.linkedin.com/in/b-johns/) | [GitHub](https://github.com/johbry17) | [Portfolio](https://informedwanderer.com)  
+Bryan Johns, December 2026
+[bryan.johns@informedwanderer.com](mailto:bryan.johns@informedwanderer.com) | [LinkedIn](https://www.linkedin.com/in/b-johns/) | [GitHub](https://github.com/johbry17) | [Portfolio](https://informedwanderer.com)
 — Fluent in Data. Fluent in Human.

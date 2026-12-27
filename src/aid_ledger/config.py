@@ -1,3 +1,11 @@
+"""
+Configuration and path constants for the Aid Ledger ETL package.
+
+Loads database credentials from a .env file at the repository root.
+All path constants are derived from the package's location so they work
+regardless of the current working directory when scripts are invoked.
+"""
+
 from __future__ import annotations
 
 import os

@@ -1,3 +1,16 @@
+"""
+ForeignAssistance.gov API client.
+
+Provides a requests-based client with automatic retry/backoff for fetching:
+  - complete-data endpoint: transaction-level records, paginated
+  - by-country endpoint: official aggregate totals by country, used for validation
+  - frontend JS asset: reporting metadata (status date, latest complete FY)
+
+The API base URL is https://foreignassistance.gov/api/data-api. All endpoints
+return JSON with a `data` array and a `page_info` object. The client handles
+pagination transparently and collects all pages before returning.
+"""
+
 from __future__ import annotations
 
 import json
@@ -15,6 +28,12 @@ FRONTEND_ASSET_URL = "https://foreignassistance.gov/assets/228.a1cc6f51a2fa7b799
 
 
 class ForeignAssistanceApiClient:
+    """HTTP client for the ForeignAssistance.gov Data API.
+
+    Configured with exponential-backoff retry on server errors and rate-limit
+    responses. All requests use a consistent User-Agent header.
+    """
+
     def __init__(self) -> None:
         self.session = requests.Session()
         retries = Retry(
@@ -37,6 +56,11 @@ class ForeignAssistanceApiClient:
         return response.json()
 
     def fetch_paginated(self, endpoint: str, params: dict[str, Any], per_page: int = 1000) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        """Fetch all pages for an endpoint and return (data, first_page_info).
+
+        Iterates until the current page equals total_pages. The page_info from
+        the first response is returned as the canonical pagination metadata.
+        """
         data: list[dict[str, Any]] = []
         page = 1
         page_info: dict[str, Any] | None = None
@@ -62,6 +86,13 @@ class ForeignAssistanceApiClient:
         return self.fetch_paginated("by-country", {"fiscal_year": fiscal_year})
 
     def fetch_frontend_reporting_metadata(self) -> dict[str, Any]:
+        """Extract reporting metadata from the frontend JavaScript bundle.
+
+        The ForeignAssistance.gov frontend embeds the status date, latest
+        complete fiscal year, and current fiscal year indicator as inline JS
+        exports. This method fetches the bundle and extracts those values via
+        regex. Returns None for any field whose pattern is not found.
+        """
         response = self.session.get(FRONTEND_ASSET_URL, timeout=120)
         response.raise_for_status()
         text = response.text

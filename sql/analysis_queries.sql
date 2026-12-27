@@ -1,10 +1,62 @@
 /*
-The Aid Ledger analytical query pack
------------------------------------
-Core framing:
-  - Historical baseline: FY2010-FY2024
-  - Immediate sequence: FY2024-FY2026 (FY2026 is partial/preliminary)
-All queries keep Obligations and Disbursements distinct.
+=============================================================================
+The Aid Ledger — Analytical Query Library
+=============================================================================
+
+Purpose
+-------
+This file is a reference library for the analytical queries that underpin
+the Aid Ledger publication. It documents query intent, denominator choices,
+and design decisions for future contributors and reproducibility review.
+
+This file is NOT executed by the ETL pipeline or the Quarto report. The
+report runs equivalent inline queries against the same PostgreSQL schema
+(aid_ledger.*). Treat this file as the canonical record of analytical logic;
+consult it when auditing report results or extending the analysis.
+
+Analytical framing
+------------------
+  - Historical baseline:  FY2010–FY2024 (fifteen full fiscal years)
+  - Immediate sequence:   FY2024, FY2025, FY2026 (overlapping; FY2024 is the
+                          bridge year that appears in both lenses)
+  - FY2026 status:        Partial/preliminary recording as of the extraction
+                          date. All FY2026 figures should be labelled as
+                          recorded preliminary amounts.
+
+Denominators
+------------
+  - Sector shares:  sum of all transactions (not just classified ones) in the
+                    given period and transaction type. Sectors with no
+                    classification contribute to the denominator but not
+                    to any sector's numerator.
+  - Agency shares:  sum of all transactions for the year/type. The displayed
+                    top-N agencies do NOT necessarily sum to 100%.
+  - Country shares: sum of country-attributed transactions only. Non-country
+                    entries (World, Regional, etc.) are excluded from both
+                    numerator and denominator of country-share calculations.
+  - Location quotient global denominator: all country-attributed transactions
+                    before any display threshold, so the reference basket is
+                    consistent across all recipient countries.
+
+Transaction types
+-----------------
+Obligations and Disbursements are kept distinct in every query. Never sum
+or average them together unless the intent is explicitly to pool them.
+
+Known bugs corrected in this version
+--------------------------------------
+  - Query 8: `country_sector_filtered` CTE reference was undefined; corrected
+             to `country_sector` (the unfiltered baseline of country-attributed
+             obligations). The global denominator must include all countries,
+             not only the threshold-eligible ones, so the location quotient
+             measures concentration against the full activity basket.
+  - Queries 6 & 12: `WHEN fiscal_year = 2024 THEN 'fy2024'` was unreachable
+             because the preceding `BETWEEN 2010 AND 2024` condition always
+             matched first. The dead branch has been removed. FY2024 belongs
+             to the `baseline_2010_2024` period in these queries; for
+             standalone FY2024 comparison, use the immediate-sequence queries
+             (3, 5, 9, 13) which filter on `fiscal_year IN (2024, 2025, 2026)`.
+=============================================================================
 */
 
 -- -----------------------------------------------------------------------------
@@ -325,12 +377,16 @@ ORDER BY ms.fiscal_year, share DESC;
 
 -- -----------------------------------------------------------------------------
 -- 6) Agency-sector structure, baseline vs immediate sequence (obligations)
+--
+-- FY2024 appears only in baseline_2010_2024 here (it is the terminal year of
+-- the historical period). For standalone FY2024 figures use query 5 or 13.
+-- The former `WHEN fiscal_year = 2024 THEN 'fy2024'` branch was unreachable
+-- because BETWEEN 2010 AND 2024 matched first; it has been removed.
 -- -----------------------------------------------------------------------------
 WITH agency_sector AS (
     SELECT
         CASE
             WHEN fiscal_year BETWEEN 2010 AND 2024 THEN 'baseline_2010_2024'
-            WHEN fiscal_year = 2024 THEN 'fy2024'
             WHEN fiscal_year = 2025 THEN 'fy2025'
             WHEN fiscal_year = 2026 THEN 'fy2026_partial'
         END AS period_label,
@@ -375,7 +431,10 @@ ORDER BY fiscal_year, transaction_type_name;
 
 -- -----------------------------------------------------------------------------
 -- 8) Country-sector specialization (location quotient), baseline lens
---    Global denominator uses all country-attributed obligations before threshold.
+--    Global denominator uses ALL country-attributed obligations (not just the
+--    threshold-eligible subset), so the reference basket is consistent.
+--    Corrected: `global_sector` previously referenced the undefined CTE
+--    `country_sector_filtered`; the correct source is `country_sector`.
 -- -----------------------------------------------------------------------------
 WITH country_sector AS (
     SELECT
@@ -405,7 +464,7 @@ country_sector_display AS (
 ),
 global_sector AS (
     SELECT usg_sector_id, SUM(amount_usd) AS global_sector_usd
-    FROM country_sector_filtered
+    FROM country_sector
     GROUP BY usg_sector_id
 ),
 global_total AS (
@@ -558,6 +617,11 @@ ORDER BY fiscal_year;
 
 -- -----------------------------------------------------------------------------
 -- 12) Country concentration: top 5 / top 10 shares by period
+--
+-- FY2024 appears only in baseline_2010_2024; it is not a standalone period
+-- in this query. For standalone FY2024 figures, see query 13.
+-- The former `WHEN fiscal_year = 2024 THEN 'fy2024'` branch was unreachable
+-- because BETWEEN 2010 AND 2024 matched first; it has been removed.
 -- -----------------------------------------------------------------------------
 WITH country_year AS (
     SELECT
@@ -575,7 +639,6 @@ periodized AS (
     SELECT
         CASE
             WHEN fiscal_year BETWEEN 2010 AND 2024 THEN 'baseline_2010_2024'
-            WHEN fiscal_year = 2024 THEN 'fy2024'
             WHEN fiscal_year = 2025 THEN 'fy2025'
             WHEN fiscal_year = 2026 THEN 'fy2026_partial'
         END AS period_label,
