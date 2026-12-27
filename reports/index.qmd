@@ -1,15 +1,6 @@
 ---
 title: "The Aid Ledger: R.I.P., USAID"
 subtitle: "Following the Money Before and After USAID"
-format:
-  html:
-    toc: true
-    number-sections: false
-    theme: cosmo
-execute:
-  echo: false
-  warning: false
-  message: false
 ---
 
 ```{python}

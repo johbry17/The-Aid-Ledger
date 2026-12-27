@@ -1,5 +1,46 @@
 project:
-  type: default
+  type: website
   output-dir: docs
   render:
-    - index.qmd
+    - reports/index.qmd
+  resources:
+    - reports/scripts/site.js
+
+website:
+  # title: "PROJECT_NAME"
+  # description: ""
+  # site-url: "https://johbry17.github.io/PROJECT_NAME/"
+  # favicon: reports/images/favicon.ico
+  # open-graph: true
+  # twitter-card: true
+  back-to-top-navigation: true
+  page-footer:
+    # left: "Data sources: "
+    center: "© <span id='copyright-year'>2026</span> Bryan C. Johns"
+    right:
+      - text: Portfolio
+        href: https://informedwanderer.com
+      - text: LinkedIn
+        href: https://www.linkedin.com/in/b-johns/
+      - text: GitHub
+        href: https://github.com/johbry17
+
+format:
+  html:
+    author-meta: "Bryan C. Johns"
+    theme: 
+      light: [cosmo, reports/themes/observatory-light.scss]
+      dark: [darkly, reports/themes/observatory-dark.scss]
+    respect-user-color-scheme: true
+    toc: true
+    code-fold: true
+    code-tools: false
+    smooth-scroll: true
+    include-after-body: # site.js for copyright year & back-to-top smooth scroll
+      - text: |
+          <script src="scripts/site.js"></script>
+
+execute:
+  echo: false
+  warning: false
+  message: false

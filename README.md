@@ -39,7 +39,10 @@ The `complete-data` endpoint is practical for portfolio-scale ETL: ~1.2M records
 │     └─ pipeline.py
 ├─ docs/                    # Rendered Quarto site
 ├─ _quarto.yml
-├─ index.qmd                # Quarto report
+├─ reports/
+│  ├─ scripts/
+│  ├─ themes/
+│  └─ index.qmd                # Quarto report
 ├─ LICENSE.md
 ├─ LICENSE-CODE.md
 ├─ .env.example

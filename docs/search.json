@@ -1,0 +1,65 @@
+[
+  {
+    "objectID": "reports/index.html",
+    "href": "reports/index.html",
+    "title": "The Aid Ledger: R.I.P., USAID",
+    "section": "",
+    "text": "U.S. foreign assistance has two stories at once: a durable long-run structure and a sharp institutional break around the FY2025 transition.\nThis report keeps both lenses in view:\n\nHistorical baseline: FY2010-FY2024 (fifteen-year structure).\nImmediate sequence: FY2024, FY2025, FY2026 (with FY2026 treated as preliminary recorded amounts).\n\nThe question is descriptive: what was funded, who funded and managed it, where it went, and how those patterns shifted.\n\n\n\n\n\n\n\n\n\nItem\nValue\n\n\n\n\n0\nAPI base\nhttps://foreignassistance.gov/api/data-api\n\n\n1\nExtraction UTC\n2026-11-28T07:11:07.329999+00:00\n\n\n2\nHistorical baseline\nFY2010-FY2024\n\n\n3\nImmediate sequence\nFY2024-FY2026\n\n\n4\nFY2026 status marker\nCurrent FY indicator=2026, status date=10/30/2026\n\n\n5\nFact rows loaded\n1,209,347"
+  },
+  {
+    "objectID": "reports/index.html#overview",
+    "href": "reports/index.html#overview",
+    "title": "The Aid Ledger: R.I.P., USAID",
+    "section": "",
+    "text": "U.S. foreign assistance has two stories at once: a durable long-run structure and a sharp institutional break around the FY2025 transition.\nThis report keeps both lenses in view:\n\nHistorical baseline: FY2010-FY2024 (fifteen-year structure).\nImmediate sequence: FY2024, FY2025, FY2026 (with FY2026 treated as preliminary recorded amounts).\n\nThe question is descriptive: what was funded, who funded and managed it, where it went, and how those patterns shifted.\n\n\n\n\n\n\n\n\n\nItem\nValue\n\n\n\n\n0\nAPI base\nhttps://foreignassistance.gov/api/data-api\n\n\n1\nExtraction UTC\n2026-11-28T07:11:07.329999+00:00\n\n\n2\nHistorical baseline\nFY2010-FY2024\n\n\n3\nImmediate sequence\nFY2024-FY2026\n\n\n4\nFY2026 status marker\nCurrent FY indicator=2026, status date=10/30/2026\n\n\n5\nFact rows loaded\n1,209,347"
+  },
+  {
+    "objectID": "reports/index.html#analytical-findings-summary-evidence-first",
+    "href": "reports/index.html#analytical-findings-summary-evidence-first",
+    "title": "The Aid Ledger: R.I.P., USAID",
+    "section": "Analytical findings summary (evidence-first)",
+    "text": "Analytical findings summary (evidence-first)\n\n\n\n\n\n\n\n\n\nTheme\nFinding\nSupporting figure(s)\nPeriod\n\n\n\n\n0\nContinuity\nBaseline average annual scale remained high be...\nObligations $56.8B; Disbursements $52.0B.\nFY2010-FY2024\n\n\n1\nDisruption\nRecorded totals contracted sharply by FY2026.\nObligations: $48.3B -&gt; $7.0B; Disbursements: $...\nFY2025-FY2026\n\n\n2\nInstitutional change\nFunding and managing roles shifted differently.\nUSAID funding share 30.2% -&gt; 65.7%; USAID mana...\nFY2024-FY2026, obligations\n\n\n3\nRedistribution\nRecipient concentration rose in obligations.\nTop-10 share baseline 60.8%; FY2025 72.7%; FY2...\nBaseline vs FY2025-FY2026\n\n\n4\nSurprise\nFY2026 reconciliation gap is tiny and highly l...\nDisbursements diff $21,668,039; Obligations di...\nFY2026 only"
+  },
+  {
+    "objectID": "reports/index.html#the-portfolio-what-assistance-funded",
+    "href": "reports/index.html#the-portfolio-what-assistance-funded",
+    "title": "The Aid Ledger: R.I.P., USAID",
+    "section": "1) The portfolio: what assistance funded",
+    "text": "1) The portfolio: what assistance funded\n\nLong-run structure (FY2010-FY2024)\n\n\n                                                \n\n\n\n\n\n\n\n\n\n\n\ntransaction_type_name\nusg_sector_name\npooled_share\navg_annual_share\navg_annual_amount_usd\n\n\n\n\n0\nDisbursements\nStabilization Operations and Security Sector R...\n0.243381\n0.248181\n1.266711e+10\n\n\n1\nDisbursements\nProtection, Assistance and Solutions\n0.147394\n0.144228\n7.671312e+09\n\n\n2\nDisbursements\nHIV/AIDS\n0.132230\n0.132806\n6.882119e+09\n\n\n3\nDisbursements\nDirect Administrative Costs\n0.068957\n0.067272\n3.588941e+09\n\n\n4\nDisbursements\nMacroeconomic Foundation for Growth\n0.048274\n0.036629\n2.512506e+09\n\n\n5\nDisbursements\nMulti-sector - Unspecified\n0.026997\n0.025849\n1.405079e+09\n\n\n52\nObligations\nStabilization Operations and Security Sector R...\n0.243422\n0.249888\n1.382224e+10\n\n\n53\nObligations\nProtection, Assistance and Solutions\n0.148061\n0.146404\n8.407335e+09\n\n\n54\nObligations\nHIV/AIDS\n0.113144\n0.118089\n6.424665e+09\n\n\n55\nObligations\nDirect Administrative Costs\n0.059935\n0.060619\n3.403316e+09\n\n\n56\nObligations\nPeace and Security - General\n0.053166\n0.038154\n3.018921e+09\n\n\n57\nObligations\nMacroeconomic Foundation for Growth\n0.045714\n0.033410\n2.595782e+09\n\n\n\n\n\n\n\n\n\nImmediate sequence (FY2024-FY2026): amounts and shares\n\n\n                                                \n\n\n\n\n\n\n\n\n\n\n\ntransaction_type_name\nusg_sector_name\nabs_diff_2026_vs_2025\npp_diff_2026_vs_2025\n\n\n\n\n93\nDisbursements\nProtection, Assistance and Solutions\n-3.741867e+09\n13.015471\n\n\n70\nDisbursements\nHIV/AIDS\n-4.040641e+09\n6.129041\n\n\n78\nDisbursements\nMalaria\n-1.818840e+08\n2.513024\n\n\n95\nDisbursements\nSocial Assistance\n2.683547e+08\n1.958208\n\n\n81\nDisbursements\nMigration Management\n-3.451615e+08\n1.414874\n\n\n101\nDisbursements\nWater Supply and Sanitation\n-1.209611e+08\n1.258135\n\n\n100\nDisbursements\nTuberculosis\n-4.538026e+07\n0.963466\n\n\n74\nDisbursements\nInfrastructure\n-7.324068e+08\n0.530007\n\n\n80\nDisbursements\nMaternal and Child Health\n-4.231964e+08\n0.412450\n\n\n89\nDisbursements\nPeace and Security - General\n-3.193854e+07\n0.375782\n\n\n42\nObligations\nProtection, Assistance and Solutions\n-3.150082e+09\n17.397367\n\n\n23\nObligations\nInfrastructure\n-3.017631e+08\n8.628155\n\n\n37\nObligations\nPandemic Influenza and Other Emerging Threats ...\n-1.959805e+08\n4.400329\n\n\n44\nObligations\nSocial Assistance\n3.063990e+08\n4.373654\n\n\n19\nObligations\nHIV/AIDS\n-3.373098e+09\n3.707027\n\n\n50\nObligations\nWater Supply and Sanitation\n1.151076e+08\n3.505705\n\n\n9\nObligations\nDirect Administrative Costs\n-2.806374e+09\n3.262705\n\n\n33\nObligations\nMulti-sector - Unspecified\n-2.107853e+09\n1.716392\n\n\n34\nObligations\nNatural Resources and Biodiversity\n-1.761163e+06\n0.728657\n\n\n1\nObligations\nBasic Education\n-2.671708e+08\n0.621679"
+  },
+  {
+    "objectID": "reports/index.html#the-machinery-funding-vs-managing-agencies",
+    "href": "reports/index.html#the-machinery-funding-vs-managing-agencies",
+    "title": "The Aid Ledger: R.I.P., USAID",
+    "section": "2) The machinery: funding vs managing agencies",
+    "text": "2) The machinery: funding vs managing agencies\n\n\n                                                \n\n\n\n\n\n\n\n\n\n\n\nrole\nfiscal_year\nagency\namount_usd\nshare\n\n\n\n\n7\nfunding\n2024\nSTATE\n3.248172e+10\n0.378689\n\n\n32\nfunding\n2025\nSTATE\n1.579117e+10\n0.326852\n\n\n43\nfunding\n2026\nSTATE\n1.260660e+09\n0.179958\n\n\n14\nfunding\n2024\nUSAID\n2.594183e+10\n0.302443\n\n\n46\nfunding\n2025\nUSAID\n1.373467e+10\n0.284285\n\n\n28\nfunding\n2026\nUSAID\n4.601098e+09\n0.656801\n\n\n65\nmanaging\n2024\nSTATE\n2.386525e+10\n0.278234\n\n\n87\nmanaging\n2025\nSTATE\n1.330294e+10\n0.275349\n\n\n98\nmanaging\n2026\nSTATE\n3.917748e+09\n0.559254\n\n\n71\nmanaging\n2024\nUSAID\n3.543853e+10\n0.413161\n\n\n101\nmanaging\n2025\nUSAID\n1.639054e+10\n0.339257\n\n\n83\nmanaging\n2026\nUSAID\n1.704126e+09\n0.243262\n\n\n\n\n\n\n\nInstitutional reading: in FY2026 recorded obligations, USAID’s funding attribution rises while its managing attribution falls; State moves in the opposite direction on the managing side. That is evidence of changing recorded institutional roles, not by itself a complete account of operational implementation."
+  },
+  {
+    "objectID": "reports/index.html#the-disruption-in-annual-context",
+    "href": "reports/index.html#the-disruption-in-annual-context",
+    "title": "The Aid Ledger: R.I.P., USAID",
+    "section": "3) The disruption in annual context",
+    "text": "3) The disruption in annual context\n\n\n                                                \n\n\n\n\n                                                \n\n\n\n\n\n\n\n\n\n\n\nfiscal_year\nobligations_usd\ndisbursements_usd\nobligations_minus_disbursements\ndisbursements_over_obligations\n\n\n\n\n14\n2024\n8.577415e+10\n7.155054e+10\n1.422362e+10\n0.834174\n\n\n15\n2025\n4.831298e+10\n4.784165e+10\n4.713317e+08\n0.990244\n\n\n16\n2026\n7.005316e+09\n1.370722e+10\n-6.701902e+09\n1.956688\n\n\n\n\n\n\n\nIn FY2026 recorded amounts, disbursements exceed obligations. Descriptively, that is consistent with payment continuation while new commitments contract; it is not proof of a specific commitment cohort."
+  },
+  {
+    "objectID": "reports/index.html#geography-concentration-and-country-profiles",
+    "href": "reports/index.html#geography-concentration-and-country-profiles",
+    "title": "The Aid Ledger: R.I.P., USAID",
+    "section": "4) Geography: concentration and country profiles",
+    "text": "4) Geography: concentration and country profiles"
+  },
+  {
+    "objectID": "reports/index.html#fy2026-validation-localization-and-materiality",
+    "href": "reports/index.html#fy2026-validation-localization-and-materiality",
+    "title": "The Aid Ledger: R.I.P., USAID",
+    "section": "FY2026 validation, localization, and materiality",
+    "text": "FY2026 validation, localization, and materiality\n\n\n\n\n\n\n\n\n\ntransaction_type_name\ndiff\n\n\n\n\n0\nDisbursements\n21668039.0\n\n\n1\nObligations\n-358894.0\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\ntransaction_type_name\ncountry_code\ncountry_name_official\namount_usd\ncurrent_amount\ndiff\n\n\n\n\n111\nDisbursements\nMMR\nBurma (Myanmar)\n86305361.0\n64637322\n21668039.0\n\n\n291\nObligations\nMMR\nBurma (Myanmar)\n-1986226.0\n-1627332\n-358894.0\n\n\n0\nDisbursements\nAFG\nAfghanistan\n-68682199.0\n-68682199\n0.0\n\n\n255\nObligations\nGNB\nGuinea-Bissau\n-98388.0\n-98388\n0.0\n\n\n253\nObligations\nGIN\nGuinea\n1569140.0\n1569140\n0.0\n\n\n252\nObligations\nGHA\nGhana\n3453356.0\n3453356\n0.0\n\n\n251\nObligations\nGEO\nGeorgia\n436326.0\n436326\n0.0\n\n\n250\nObligations\nGBR\nUnited Kingdom\n450.0\n450\n0.0\n\n\n249\nObligations\nGAB\nGabon\n-12042.0\n-12042\n0.0\n\n\n248\nObligations\nFSM\nMicronesia, Federated States of\n222931032.0\n222931032\n0.0\n\n\n\n\n\n\n\nValidation outcome:\n\nFY2010-FY2025 reconcile exactly at annual/type level.\nFY2026 differences are small and localized to Myanmar:\n\nDisbursements: +$21,668,039 versus official by-country aggregate.\nObligations: -$358,894.\n\nMateriality: these differences are too small to alter headline FY2026 sector shares, agency shares, or top-recipient concentration rankings in this report."
+  },
+  {
+    "objectID": "reports/index.html#methods-and-limits",
+    "href": "reports/index.html#methods-and-limits",
+    "title": "The Aid Ledger: R.I.P., USAID",
+    "section": "Methods and limits",
+    "text": "Methods and limits\n\nData source: ForeignAssistance.gov Data API (complete-data, reconciled against by-country).\nSQL-first analytical workflow on PostgreSQL tables loaded by the existing ETL.\nHistorical averages use a complete FY2010-FY2024 sector-year grid (zero years included).\nCountry LQ global denominators use all country-attributed assistance before display thresholds.\nCountry comparisons keep individual countries separate from non-country categories (for example, World/Regional entries where present).\nFY2026 is preliminary. All FY2026 comparisons are interpreted as changes in recorded amounts/shares, not definitive full-year outcomes."
+  }
+]
