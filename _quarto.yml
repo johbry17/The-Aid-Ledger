@@ -38,7 +38,7 @@ format:
     smooth-scroll: true
     include-in-header:
       - text: |
-          <script src="https://cdn.plot.ly/plotly-3.3.0.min.js" charset="utf-8"></script>
+          <script src="https://cdn.plot.ly/plotly-4.4.0.min.js" charset="utf-8"></script>
     include-after-body: # site.js for copyright year & back-to-top smooth scroll
       - text: |
           <script src="scripts/site.js"></script>
