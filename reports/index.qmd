@@ -222,6 +222,7 @@ concentration = q("""
         WHERE transaction_type_name IN ('Obligations','Disbursements')
           AND fiscal_year BETWEEN 2010 AND 2026
           AND country_id IS NOT NULL
+          AND country_id < 1000
         GROUP BY 1,2,3
     ),
     baseline AS (
@@ -337,6 +338,7 @@ top10_fy2026   = _conc_obl[_conc_obl.label=="FY2026"]["top10_share"].iloc[0]
 extract_date  = manifest["extracted_at_utc"][:10]
 status_date   = manifest["frontend_reporting_metadata"]["frontend_status_date"]
 latest_fy     = manifest["frontend_reporting_metadata"]["latest_complete_fiscal_year"]
+latest_fy_display = str(latest_fy) if latest_fy is not None else "not available"
 fact_row_count = validation["row_counts"][-1]["row_count"]
 
 recon_dis_diff = recon_totals[recon_totals.transaction_type_name=="Disbursements"]["diff"].iloc[0]
@@ -347,20 +349,20 @@ recon_obl_pct  = abs(recon_obl_diff) / fy2026_obl * 100
 
 ## Introduction
 
-For more than sixty years, the United States Agency for International Development was the institutional embodiment of American foreign aid. Created by executive order in 1961, USAID channeled billions of dollars annually into development programs, humanitarian response, democracy promotion, public health, and security assistance in countries across Africa, Asia, the Middle East, and Latin America. By the mid-2020s it employed roughly ten thousand people, operated in more than a hundred countries, and administered a substantial share of the federal foreign assistance budget.
+For more than sixty years, the United States Agency for International Development was the institutional embodiment of American foreign aid. Created under the Foreign Assistance Act of 1961, USAID channeled billions of dollars annually into development programs, humanitarian response, democracy promotion, public health, and security assistance in countries across Africa, Asia, the Middle East, and Latin America. By the mid-2020s it employed roughly ten thousand people, operated in more than a hundred countries, and administered a substantial share of the federal foreign assistance budget.
 
 In early 2025, USAID was effectively dismantled. Executive orders directed a stop-work on most programs, the agency's workforce was reduced to a skeleton staff, and many of its functions were transferred to or absorbed by the Department of State. The practical consequences for programs on the ground — and for the people those programs served — are still unfolding.
 
 This report does not adjudicate that decision. What it does is follow the money.
 
-ForeignAssistance.gov publishes transaction-level U.S. foreign assistance data for every fiscal year going back to 2010. These records track two distinct financial measures: **obligations** (commitments to spend, made when funds are awarded) and **disbursements** (actual cash payments made). Both measures are administrative financial classifications, not direct evidence of operational outcomes. But together, they provide the most systematic publicly available picture of what the United States committed to fund, who it designated as responsible for managing that funding, and where it was directed.
+ForeignAssistance.gov publishes transaction-level U.S. foreign assistance data back to FY2010. These records track two distinct financial measures: **obligations** (commitments to spend, made when funds are awarded) and **disbursements** (actual cash payments made). Both are administrative financial classifications, not direct evidence of outcomes. But together, they offer the most systematic publicly available picture of what the United States committed to fund, who was designated as responsible for managing that funding, and where it was directed.
 
-This report examines those records across two analytical lenses:
+This report examines those records across two lenses:
 
 - **Historical baseline** (FY2010–2024): fifteen years of portfolio structure before the institutional transition.
-- **Immediate sequence** (FY2024–2026): the period spanning the transition, with FY2024 as the final pre-disruption year and FY2026 as early partial-year evidence of the new state.
+- **Immediate sequence** (FY2024–2026): the period spanning the transition, with FY2024 as the final pre-disruption year and FY2026 as early evidence of the new state.
 
-FY2026 data is preliminary. The numbers will change as reporting is completed.
+FY2026 data is preliminary and will change as reporting continues.
 
 ```{python}
 #| label: metadata-table
@@ -369,10 +371,10 @@ pd.DataFrame(
         ("Data source",           "ForeignAssistance.gov Data API (complete-data, by-country)"),
         ("Extraction date",       extract_date),
         ("Frontend status date",  status_date),
-        ("Latest complete FY",    str(latest_fy)),
+        ("Latest complete FY",    latest_fy_display),
         ("Historical baseline",   "FY2010–FY2024 (15 fiscal years)"),
         ("Immediate sequence",    "FY2024, FY2025, FY2026 (preliminary)"),
-        ("Transaction records loaded", f"{fact_row_count:,}"),
+        ("Transaction records loaded", f"{fact_row_count:,} (all types, incl. budget planning)"),
     ],
     columns=["Item", "Value"],
 ).style.hide(axis="index")
@@ -386,19 +388,17 @@ pd.DataFrame(
 
 ## Key findings
 
-What do fifteen years of U.S. foreign assistance data show, and what does the early FY2025–2026 record look like?
-
 **1. Stable scale, then sharp contraction.** Obligations averaged roughly **$`{python} f"{baseline_obl_avg/1e9:.1f}"` B per year** over the FY2010–2024 baseline, with disbursements averaging **$`{python} f"{baseline_dis_avg/1e9:.1f}"` B**. That stability disguises real variation: amounts climbed sharply from FY2022 onward as Ukraine supplemental assistance was appropriated. Recorded FY2025 obligations fell to **$`{python} f"{fy2025_obl/1e9:.1f}"` B** — a `{python} f"{(1 - fy2025_obl/fy2024_obl)*100:.0f}"`% decline from FY2024's **$`{python} f"{fy2024_obl/1e9:.1f}"` B**. Preliminary FY2026 obligations stand at **$`{python} f"{fy2026_obl/1e9:.1f}"` B**, a figure that will grow as reporting is completed but already signals a historic break.
 
-**2. What the portfolio funded.** Across the full FY2010–2024 baseline, Stabilization Operations and Security Sector Reform was consistently the largest sector category, accounting for roughly a quarter of all pooled obligations. HIV/AIDS and Protection, Assistance and Solutions were also major components. Military and security operations, public health, and humanitarian assistance together constituted the bulk of recorded U.S. foreign assistance — a composition that reflects decades of strategic and humanitarian priorities.
+**2. What the portfolio funded.** Across the full FY2010–2024 baseline, Stabilization Operations and Security Sector Reform was the largest sector category, accounting for roughly a quarter of all pooled obligations. HIV/AIDS and Protection, Assistance and Solutions were also major components. Military and security operations, public health, and humanitarian assistance together constituted the bulk of the portfolio — a composition reflecting both the post-9/11 strategic orientation and enduring bipartisan program commitments like PEPFAR.
 
 **3. A divergence in institutional roles.** The most striking recorded institutional change is not simply a contraction — it is a split. USAID's **funding** attribution rose from **`{python} f"{_usaid_fund_24:.1%}"`** of obligations in FY2024 to **`{python} f"{_usaid_fund_26:.1%}"`** in FY2026. Its **managing** attribution fell over the same period, from **`{python} f"{_usaid_mgmt_24:.1%}"`** to **`{python} f"{_usaid_mgmt_26:.1%}"`**. The State Department's managing share moved in the opposite direction. These are administrative financial classifications; they record which agency was designated as funder or manager on a transaction, not necessarily who executed programs on the ground.
 
-**4. Geographic concentration increased.** The top-ten recipients accounted for **`{python} f"{top10_baseline:.1%}"`** of country-attributed baseline obligations (FY2010–2024), rising to **`{python} f"{top10_fy2025:.1%}"`** in FY2025 and **`{python} f"{top10_fy2026:.1%}"`** in FY2026. This concentration increase does not mean the top recipients received more dollars — the absolute amounts declined sharply. A contracting total portfolio mathematically concentrates shares even when every recipient receives less.
+**4. Geographic concentration increased.** The top-ten recipients accounted for **`{python} f"{top10_baseline:.1%}"`** of country-attributed baseline obligations (FY2010–2024), rising to **`{python} f"{top10_fy2025:.1%}"`** in FY2025 and **`{python} f"{top10_fy2026:.1%}"`** in FY2026. This does not mean the top recipients received more dollars — the absolute amounts declined sharply. Concentration rises when the recipients at the top lose less than others do, not simply because the portfolio shrinks.
 
-**5. FY2026 disbursements exceed obligations.** At the recorded preliminary totals, disbursements (**$`{python} f"{fy2026_dis/1e9:.1f}"` B**) exceed obligations (**$`{python} f"{fy2026_obl/1e9:.1f}"` B**) in FY2026. This is consistent with ongoing payment against previous-year commitments while new obligations contract — but it reflects preliminary accounting and should not be over-interpreted as evidence of a specific spending pattern.
+**5. FY2026 disbursements dramatically exceed obligations.** At the recorded preliminary totals, disbursements (**$`{python} f"{fy2026_dis/1e9:.1f}"` B**) exceed obligations (**$`{python} f"{fy2026_obl/1e9:.1f}"` B**) in FY2026 — a ratio of nearly 2:1. FY2013 briefly crossed 1.0 by a marginal amount (< 1%), but FY2026 represents a structural departure: new obligations collapsed while payments from prior-year commitments continued.
 
-**6. Data quality is strong.** FY2010–2025 reconcile exactly against official API aggregates. The only FY2026 discrepancy is localized to Myanmar: **+$`{python} f"{abs(recon_dis_diff):,.0f}"`** in disbursements (`{python} f"{recon_dis_pct:.3f}"`% of FY2026 total) and **$`{python} f"{recon_obl_diff:+,.0f}"`** in obligations (`{python} f"{recon_obl_pct:.3f}"`%). These differences are immaterial to any headline finding in this report.
+**6. Data quality is strong.** FY2010–2025 Obligations and Disbursements reconcile exactly against official API aggregates. The only FY2026 discrepancy is localized to Ecuador: **$`{python} f"{abs(recon_dis_diff):,.0f}"`** in disbursements (`{python} f"{recon_dis_pct:.3f}"`% of FY2026 total) and **$`{python} f"{abs(recon_obl_diff):,.0f}"`** in obligations (`{python} f"{recon_obl_pct:.3f}"`%). These differences are immaterial to any headline finding in this report.
 
 ---
 
@@ -439,6 +439,7 @@ def _sector_chart(tmpl):
         yaxis=dict(autorange="reversed", title=None),
         xaxis=dict(tickformat=".0%"),
         legend=dict(orientation="h", yanchor="bottom", y=1.01, xanchor="left", x=0),
+        margin=dict(l=240, r=20, t=60, b=50),
         height=480,
     )
     fig.update_traces(hovertemplate="%{y}<br>%{x:.1%}<extra></extra>")
@@ -453,9 +454,9 @@ Pooled share = each sector's total (FY2010–2024) divided by all transactions i
 
 The sector distribution reflects the full scope of what the United States has defined as "foreign assistance." Security-linked categories — Stabilization Operations and Security Sector Reform — led the fifteen-year portfolio by a substantial margin, together accounting for roughly a quarter of all obligations. This reflects a consistent post-9/11 strategic orientation: Afghanistan, Iraq, and broader counterterrorism-related assistance programs generated large multi-year commitments that persisted through the entire baseline period.
 
-HIV/AIDS represents the durable legacy of PEPFAR, the President's Emergency Plan for AIDS Relief — a congressionally mandated, bipartisan program that has treated tens of millions of patients since its launch in 2003. Its consistent presence in the top tier of the portfolio reflects both the scale of the program and the fact that disbursements often track closely with obligations in multi-year health agreements.
+HIV/AIDS represents the durable legacy of [PEPFAR](https://www.state.gov/pepfar/), the President's Emergency Plan for AIDS Relief — a congressionally mandated, bipartisan program that has treated or supported tens of millions of patients since its launch in 2003. Its consistent presence in the top tier of the portfolio reflects both the scale of the program and the fact that disbursements often track closely with obligations in multi-year health agreements.
 
-Protection, Assistance and Solutions — the category covering refugee and humanitarian response — reflects crisis-driven variation: it rose sharply during and after the Syrian displacement crisis and again in the Ukraine war period.
+Protection, Assistance and Solutions — the category covering refugee and humanitarian response — reflects crisis-driven variation: it rose sharply during and after the Syrian displacement crisis and again following Russia's 2022 invasion of Ukraine.
 
 ```{python}
 #| label: table-top-sectors
@@ -562,6 +563,7 @@ def _shift_chart(tmpl):
         yaxis=dict(autorange="reversed", title=None),
         xaxis=dict(title="Share change (percentage points)"),
         legend=dict(orientation="h", yanchor="bottom", y=1.01, xanchor="left", x=0),
+        margin=dict(l=240, r=20, t=60, b=50),
         height=460,
     )
     fig.update_traces(hovertemplate="%{y}<br>%{x:+.1f} pp<extra></extra>")
@@ -624,7 +626,7 @@ dual_chart(_agency_chart)
 ```
 
 ::: {.caption-text}
-Top 6 agencies by share in each year and role. Agencies outside the top 6 are not shown; displayed agencies do not sum to 100%.
+Top 6 agencies by share in each year and role. Denominator is agency-attributed obligations only (transactions with no agency attribution are excluded). Displayed agencies do not sum to 100%.
 :::
 
 The divergence in USAID's two roles in FY2026 is striking. The agency's **funding** attribution — what share of recorded obligations designated USAID as the appropriations source — rose from **`{python} f"{_usaid_fund_24:.1%}"`** in FY2024 to **`{python} f"{_usaid_fund_26:.1%}"`** by FY2026. Meanwhile, its **managing** attribution fell from **`{python} f"{_usaid_mgmt_24:.1%}"`** to **`{python} f"{_usaid_mgmt_26:.1%}"`** over the same period.
@@ -652,7 +654,7 @@ The divergence in USAID's two roles in FY2026 is striking. The agency's **fundin
 
 What explains the divergence? As USAID's operational capacity contracted, the transactions that remained in the system for FY2026 appear to have been attributed to USAID as the funding source but managed by other entities — particularly State. This is an administrative reclassification, not necessarily evidence that USAID continued to exercise operational control. State's managing share rose substantially over the same period, suggesting a recorded transfer of managing attribution alongside the institutional transition.
 
-This interpretation is consistent with the data, but the data alone cannot confirm it. What is recorded is administrative financial attribution — which agency was designated in the system for each role on each transaction. The operational reality may differ.
+This interpretation is consistent with the data, but the data alone cannot confirm it. What is recorded is administrative financial attribution — which agency was designated in the system for each role on each transaction. For FY2024–2026, agency attribution is complete: every recorded obligation carries both a funding agency and a managing agency designation. The operational reality may differ from either.
 
 ---
 
@@ -683,7 +685,7 @@ def _annual_chart(tmpl):
         color_discrete_map=cmap,
     )
     fig.update_layout(
-        yaxis=dict(tickformat="$,.0s", title="USD"),
+        yaxis=dict(tickprefix="$", exponentformat="B", title="USD"),
         legend=dict(orientation="h", yanchor="bottom", y=1.01, xanchor="left", x=0),
         height=420,
     )
@@ -777,7 +779,7 @@ A ratio above 1.0 means disbursements exceeded obligations in that fiscal year. 
 )
 ```
 
-The ratio of disbursements to obligations exceeded 1.0 in FY2026 for the first time in this dataset's history. The intuitive explanation is that disbursements in a given fiscal year include payments against obligations made in previous years, so when new obligations collapse, prior-year payment streams can exceed the reduced level of new commitments. This is consistent with the recorded data, but interpreting it requires care: fiscal-year flows are not a matched commitment-to-payment cohort.
+In FY2026, disbursements exceeded obligations by nearly 2:1 — by far the widest margin in this dataset. FY2013 briefly crossed the threshold by less than 1%, likely reflecting payment timing rather than a structural shift. FY2026 is different: preliminary new obligations collapsed while disbursements continued against the large FY2022–2024 commitment backlog. As before, fiscal-year flows are not a matched commitment-to-payment cohort; this ratio should be read as evidence of a structural imbalance between new commitments and ongoing payments, not as a precise accounting statement.
 
 ---
 
@@ -823,7 +825,7 @@ dual_chart(_conc_chart)
 ```
 
 ::: {.caption-text}
-Denominator is country-attributed obligations only. Transactions without a country attribution (including World/Regional aggregates) are excluded. FY2026 is preliminary.
+Denominator is individual recipient countries only. World and regional aggregate entries — which carry country IDs in the source data but are not individual countries — are excluded from both numerator and denominator. FY2026 is preliminary.
 :::
 
 The top-10 recipients accounted for **`{python} f"{top10_baseline:.1%}"`** of country-attributed obligations across the FY2010–2024 baseline. By FY2025, that share had risen to **`{python} f"{top10_fy2025:.1%}"`**, and preliminary FY2026 data shows it at **`{python} f"{top10_fy2026:.1%}"`**.
@@ -832,23 +834,18 @@ This concentration increase does not mean the top recipients received more dolla
 
 ### Country profile changes: the full distribution
 
-The scatter charts below show how individual countries' recorded obligations changed between FY2025 and preliminary FY2026. Countries with less than $100 million in FY2025 obligations are excluded from the display (but not from denominators).
+Ukraine is not just an outlier in these charts — it is the story. Russia's February 2022 invasion triggered the largest surge in recorded U.S. foreign assistance in the dataset's history, with congressional supplemental appropriations pushing Ukraine to the top of the recipient table. By FY2025, Ukraine's recorded obligations were larger than those of the next three largest recipients combined. When preliminary FY2026 data shows a dramatic reduction in Ukraine's obligations — from $18B to under $1B — the entire shape of U.S. assistance shifts. Israel's preliminary FY2026 obligations are essentially zero ($216K) against a FY2025 total of $3.3B; Jordan's fell 24%. These four labeled points are not simply the largest observations in statistical terms. They are the ones whose movements most need explicit acknowledgment.
 
-Ukraine dominates both axes. Its obligations were among the largest in the dataset in FY2025, and its preliminary FY2026 obligations represent a dramatic reduction in both absolute and share terms. That single observation compresses the rest of the distribution into a small region of the chart — which is itself evidence about the scale of Ukraine-related assistance relative to the rest of the portfolio.
+The scatter charts below show how individual recipients' recorded obligations changed between FY2025 and preliminary FY2026. Recipients with less than $100 million in FY2025 obligations are excluded from the display (but not from denominators).
 
 ```{python}
 #| label: chart-country-scatter-full
 display_changes = country_profile[country_profile["amount_fy2025"] >= 100_000_000].copy()
 
-# Label outliers — countries with large absolute or share changes
-abs_threshold = display_changes["abs_diff_2026_vs_2025"].abs().quantile(0.90)
-pp_threshold  = display_changes["pp_diff_2026_vs_2025"].abs().quantile(0.90)
-display_changes["label"] = display_changes.apply(
-    lambda r: r["country_name"]
-    if abs(r["abs_diff_2026_vs_2025"]) >= abs_threshold
-    or abs(r["pp_diff_2026_vs_2025"]) >= pp_threshold
-    else "",
-    axis=1,
+# Label only the four named observations; all others are unlabeled
+_NAMED_LABELS = {"Ukraine", "Israel", "Jordan", "World"}
+display_changes["label"] = display_changes["country_name"].where(
+    display_changes["country_name"].isin(_NAMED_LABELS), ""
 )
 
 def _scatter_full(tmpl):
@@ -864,7 +861,7 @@ def _scatter_full(tmpl):
             "pct_diff_2026_vs_2025":  ":.1%",
             "label":                  False,
         },
-        title="Country obligations: full distribution (FY2026 preliminary vs FY2025, recorded)",
+        title="Ukraine's contraction dominates FY2025→FY2026 (obligations, full distribution)",
         labels={
             "abs_diff_2026_vs_2025": "Absolute change (USD)",
             "pp_diff_2026_vs_2025":  "Share change (percentage points)",
@@ -887,29 +884,27 @@ def _scatter_full(tmpl):
     fig.add_vline(x=0, line_width=1, line_dash="dash",
                   line_color=pio.templates[tmpl].layout.colorway[2]
                   if len(pio.templates[tmpl].layout.colorway) > 2 else "gray")
-    fig.update_layout(height=460)
+    fig.update_layout(height=480)
     return fig
 
 dual_chart(_scatter_full)
 ```
 
 ::: {.caption-text}
-Countries with less than $100M in FY2025 obligations excluded from display (included in denominators). FY2026 is preliminary recorded amounts. Labels mark the top-10% by absolute or share change magnitude.
+Recipients with less than $100M in FY2025 obligations excluded from display (included in denominators). FY2026 is preliminary recorded amounts. Only Ukraine, Israel, Jordan, and World are labeled; hover any point for the country name and amounts.
 :::
+
+Ukraine's movement in the lower-left quadrant shows both a massive absolute decline and a sharp share drop. Israel and Jordan are the other two large recipients whose changes are clearly visible at this scale. "World" records global programs not attributed to a specific country.
 
 ```{python}
 #| label: chart-country-scatter-core
-# Zoom to the central cluster, excluding the most extreme outliers
-abs_cutoff = display_changes["abs_diff_2026_vs_2025"].abs().quantile(0.90)
-pp_cutoff  = display_changes["pp_diff_2026_vs_2025"].abs().quantile(0.90)
-core = display_changes[
-    (display_changes["abs_diff_2026_vs_2025"].abs() < abs_cutoff)
-    & (display_changes["pp_diff_2026_vs_2025"].abs() < pp_cutoff)
-].copy()
+# Exclude the four named observations to show the central cluster
+_NAMED_LABELS = {"Ukraine", "Israel", "Jordan", "World"}
+core = display_changes[~display_changes["country_name"].isin(_NAMED_LABELS)].copy()
 core["label"] = core.apply(
     lambda r: r["country_name"]
-    if abs(r["abs_diff_2026_vs_2025"]) >= core["abs_diff_2026_vs_2025"].abs().quantile(0.80)
-    or abs(r["pp_diff_2026_vs_2025"]) >= core["pp_diff_2026_vs_2025"].abs().quantile(0.80)
+    if abs(r["abs_diff_2026_vs_2025"]) >= core["abs_diff_2026_vs_2025"].abs().quantile(0.90)
+    or abs(r["pp_diff_2026_vs_2025"]) >= core["pp_diff_2026_vs_2025"].abs().quantile(0.90)
     else "",
     axis=1,
 )
@@ -927,7 +922,7 @@ def _scatter_core(tmpl):
             "pct_diff_2026_vs_2025": ":.1%",
             "label":                 False,
         },
-        title="Country obligations: central cluster (outliers excluded, FY2026 preliminary vs FY2025)",
+        title="Country obligations: closer view (Ukraine, Israel, Jordan, World excluded)",
         labels={
             "abs_diff_2026_vs_2025": "Absolute change (USD)",
             "pp_diff_2026_vs_2025":  "Share change (percentage points)",
@@ -950,17 +945,17 @@ def _scatter_core(tmpl):
     fig.add_vline(x=0, line_width=1, line_dash="dash",
                   line_color=pio.templates[tmpl].layout.colorway[2]
                   if len(pio.templates[tmpl].layout.colorway) > 2 else "gray")
-    fig.update_layout(height=460)
+    fig.update_layout(height=480)
     return fig
 
 dual_chart(_scatter_core)
 ```
 
 ::: {.caption-text}
-Top 10% of observations by absolute and share-change magnitude excluded to show the central cluster. The same outlier-exclusion rule applies to both axes independently. FY2026 is preliminary.
+Ukraine, Israel, Jordan, and World excluded from plotted points to show the distribution among other recipients. Those four observations exist in the data and appear in the full chart above. FY2026 is preliminary.
 :::
 
-The central cluster reveals a more complex picture than the full distribution suggests. Dozens of countries saw moderate declines in both absolute obligations and share. The distribution is not symmetric — most observations fall in the lower-left quadrant (less money, lower share), reflecting the general contraction — but there are also recipients whose share rose even as absolute amounts fell, and a small number whose absolute amounts held or increased on a preliminary basis.
+With the dominant observations removed, the distribution among other recipients is more visible. Most observations cluster in the lower-left quadrant — less money and lower share than FY2025 — consistent with broad contraction. The asymmetry of the distribution reflects that few programs recorded significant gains while many saw declines.
 
 ---
 
@@ -977,15 +972,20 @@ recon_display = pd.DataFrame([
         "Loaded":   f"${float(row['loaded_amount']):,.0f}",
         "Official": f"${float(row['official_amount']):,.0f}",
         "Diff":     f"${float(row['difference_amount']):+,.0f}",
-        "Match":    "✓" if abs(float(row["difference_amount"])) <= 0.01 else "⚑",
+        "Match":    "Pass" if abs(float(row["difference_amount"])) <= 0.01 else "Flag",
     }
     for row in validation["reconciliation_rows"]
     if row["fiscal_year"] in (2024, 2025, 2026)
+    and row["transaction_type_name"] in ("Obligations", "Disbursements")
 ])
 recon_display.style.hide(axis="index")
 ```
 
-FY2024 and FY2025 reconcile exactly. FY2026 shows two small discrepancies that are localised to a single country when investigated at the country level:
+FY2024 and FY2025 Obligations and Disbursements reconcile exactly. FY2026 shows two small discrepancies that are localised to a single country when investigated at the country level:
+
+::: {.callout-note}
+The API now returns two additional transaction types — `Appropriated and Planned` and `President's Budget Requests` — for FY2010–FY2024. These are budget planning categories, not financial flows. All analytical calculations in this report use only Obligations and Disbursements; the reconciliation table above shows only those types.
+:::
 
 ```{python}
 #| label: table-recon-country
@@ -1018,9 +1018,9 @@ top_recon = (
 Comparison of fact-table totals vs. official by-country API aggregates for the largest discrepancies. Positive difference = fact table loaded more than the official total; negative = loaded less.
 :::
 
-The discrepancies are localised to Myanmar:
+The discrepancies are localised to Ecuador:
 
-- **Disbursements:** fact table exceeds official by **$`{python} f"{abs(recon_dis_diff):,.0f}"`** (`{python} f"{recon_dis_pct:.3f}"`% of FY2026 disbursements)
+- **Disbursements:** fact table is below official by **$`{python} f"{abs(recon_dis_diff):,.0f}"`** (`{python} f"{recon_dis_pct:.3f}"`% of FY2026 disbursements)
 - **Obligations:** fact table is below official by **$`{python} f"{abs(recon_obl_diff):,.0f}"`** (`{python} f"{recon_obl_pct:.3f}"`% of FY2026 obligations)
 
 At these scales, the differences are immaterial to any headline finding — sector shares, agency attributions, top-recipient rankings, and annual totals are unaffected within any rounding that matters for interpretation. The discrepancy is documented here for transparency, not because it changes the analysis.
@@ -1029,11 +1029,23 @@ A likely explanation is that the by-country and complete-data endpoints are upda
 
 ---
 
+## What following the money reveals — and what it cannot {#sec-conclusion}
+
+This dataset records a system in transition. For fifteen years, U.S. foreign assistance was broadly stable in scale — roughly $45–55 billion in annual obligations — with a recognizable structure: security and stabilization dominated, public health sustained its own distinct stream, humanitarian response surged with crises. That structure persisted even through the extraordinary Ukraine supplementals of FY2022–2023, which inflated totals without fundamentally reshaping the underlying portfolio.
+
+What the FY2025–2026 record captures is different. Obligations fell sharply. The institutional attribution diverged: USAID was increasingly recorded as the funding source while State increasingly appeared as the managing entity. Recipients became more concentrated because cuts fell disproportionately on smaller and mid-tier programs — the largest recipients' shares increased not because they gained more, but because they lost less.
+
+What this dataset cannot tell you is whether specific programs survived, were reorganized, or were simply reclassified. It records administrative financial attribution — which agency was designated in a transaction record, not which agency executed the work. The difference between "USAID's managing share fell" and "USAID stopped doing things" is not fully legible in this data, and that limitation is worth stating plainly.
+
+What it does show is that the financial record of U.S. foreign assistance changed substantially in FY2025 and 2026, faster and further than in any prior period in the dataset. That is not a forecast. It is an observation about what was committed and what is recorded as paid.
+
+---
+
 ## Methods {#sec-methods}
 
 **Data source.** ForeignAssistance.gov Data API, two endpoints: `complete-data.json` (transaction-level, ~1.2M records for FY2010–2026) and `by-country.json` (official aggregate totals, used for reconciliation). The API base URL is `https://foreignassistance.gov/api/data-api`.
 
-**Extraction.** Data were fetched on **`{python} extract_date`** via a paginated Python ETL pipeline. The frontend reporting metadata indicated a status date of **`{python} status_date`** at extraction time, with FY{latest_fy} as the latest fully complete fiscal year. All years 2010–2026 were extracted.
+**Extraction.** Data were fetched on **`{python} extract_date`** via a paginated Python ETL pipeline. The website's status date at extraction time was **`{python} status_date`** (from `foreignassistance.gov/static/site_updated_date.json`). All years 2010–2026 were extracted.
 
 **Loading and modeling.** Records were loaded into PostgreSQL (`aid_ledger` schema) through a staging table, then promoted to dimension tables (country, managing agency, funding agency, USG sector) and a central fact table. All monetary amounts are stored as `NUMERIC(18,2)` to avoid floating-point accumulation errors. The pipeline source is at `src/aid_ledger/`.
 
@@ -1048,19 +1060,20 @@ A likely explanation is that the by-country and complete-data endpoints are upda
 
 **Sector denominators.** Sector shares use the total of all transactions in the given period as the denominator, including transactions without a USG sector classification. Unclassified transactions contribute to the denominator but not to any sector's share, so sector shares do not sum to 100%.
 
-**Agency shares.** The displayed top-N agencies for each role do not sum to 100%. All agencies, including those not shown, contribute to the denominator. Shares are computed separately for the funding role and the managing role; a single transaction has both a funding attribution and a managing attribution.
+**Agency shares.** The displayed top-N agencies for each role do not sum to 100%. The denominator for agency shares is agency-attributed obligations only — transactions with no recorded funding or managing agency are excluded from both numerator and denominator. Shares are computed separately for the funding role and the managing role; a single transaction has both a funding attribution and a managing attribution.
 
-**Country denominators.** Country-level shares use country-attributed transactions only. Transactions without a country attribution — including any "World" or regional entries — are excluded from both numerator and denominator for country-share calculations. This distinction is important when evaluating concentration metrics.
+**Country denominators.** Country-level concentration shares use country-attributed transactions only. World and regional aggregate entries — which have country IDs in a separate high-numbered range in the source data — are excluded from both numerator and denominator. The country scatter charts include World and regional entries in the display since they are legitimate recipients, but they are excluded from concentration calculations. This distinction is important when evaluating concentration metrics.
 
-**Display thresholds.** The country scatter charts exclude countries with less than $100 million in FY2025 obligations from the display. These countries remain in all denominators; the threshold is a display filter only.
+**Display thresholds.** The country scatter charts exclude recipients with less than $100 million in FY2025 obligations from the display. These recipients remain in all denominators; the threshold is a display filter only. World and regional aggregate entries appear in the scatter charts as valid recipients but are excluded from concentration calculations.
 
-**Reconciliation.** Fact-table totals were compared against official by-country API totals for all fiscal years and transaction types using a full outer join, so discrepancies on either side are captured. FY2026 Myanmar discrepancies are documented above.
+**Reconciliation.** Fact-table totals were compared against official by-country API totals for all fiscal years and transaction types using a full outer join, so discrepancies on either side are captured. FY2026 small Ecuador discrepancies (Obligations and Disbursements only) are documented above. The `Appropriated and Planned` and `President's Budget Requests` transaction types appear in the fact table but have no by-country counterparts; this is expected.
 
 **Known limitations.**
 - FY2026 is a partial reporting year. Sector composition, agency attribution, and country distribution for FY2026 may change substantially as reporting is completed.
 - The data records administrative financial attribution, not operational implementation. Conclusions about which agencies executed programs or which countries benefited operationally require sources beyond this dataset.
 - Negative obligation amounts exist in the data (representing deobligations). These are preserved as reported; they reduce totals in the aggregations and in the counts of obligations recorded.
 - Country classifications (income group, region) in this dataset reflect the groupings in the source API and may not match current World Bank classifications for all years.
+- The API returns `Appropriated and Planned` and `President's Budget Requests` transaction types for FY2010–FY2024. These are budget planning categories, not financial flows. They are stored in the fact table but excluded from all calculations in this report, which uses only Obligations and Disbursements.
 
 ```{python}
 #| label: dispose-engine

@@ -68,9 +68,9 @@ This project builds an end-to-end analytical pipeline — API extraction, Postgr
 2. Fill in your PostgreSQL credentials in `.env`.
 3. Create a Python environment and install dependencies.
 
-```powershell
+```bash
 python -m venv .venv
-.\.venv\Scripts\python -m pip install -r requirements.txt
+./.venv/Scripts/python -m pip install -r requirements.txt
 ```
 
 ## Environment variables
@@ -89,14 +89,14 @@ Credentials are read via `python-dotenv`. They are never hardcoded.
 
 Full extraction and load (FY2010–2026):
 
-```powershell
-.\.venv\Scripts\python scripts\run_pipeline.py --start-year 2010 --end-year 2026
+```bash
+./.venv/Scripts/python scripts/run_pipeline.py --start-year 2010 --end-year 2026
 ```
 
 Reload from existing raw files (skips API extraction):
 
-```powershell
-.\.venv\Scripts\python scripts\run_pipeline.py --start-year 2010 --end-year 2026 --skip-extract
+```bash
+./.venv/Scripts/python scripts/run_pipeline.py --start-year 2010 --end-year 2026 --skip-extract
 ```
 
 **What the pipeline does:**
@@ -107,7 +107,7 @@ Reload from existing raw files (skips API extraction):
 4. Loads data into PostgreSQL (`aid_ledger` schema) via staging → dimension → fact tables.
 5. Runs a full-outer-join reconciliation against official by-country API aggregates.
 6. Writes two artifacts to `data/processed/`:
-   - `extraction_manifest.json` — record counts, pagination metadata, frontend reporting status, OpenAPI snapshot
+   - `extraction_manifest.json` — record counts, pagination metadata, website status date metadata
    - `validation_report.json` — row counts, reconciliation results, pass/fail flag
 
 A stderr warning is printed if any fiscal year/transaction type fails reconciliation.
@@ -152,10 +152,7 @@ Output is written to `docs/index.html`. The report supports light and dark modes
 
 ## Validation
 
-FY2010–2025 reconcile exactly against official API aggregates. FY2026 shows two small discrepancies localized to Myanmar:
-
-- Disbursements: +$21.7M (0.158% of FY2026 total)
-- Obligations: −$359K (0.005% of FY2026 total)
+FY2010–2025 reconcile exactly against official API aggregates. FY2026 may show small discrepancies (see `data/processed/validation_report.json` for the current run's reconciliation details).
 
 These differences do not affect any headline finding.
 

@@ -4,17 +4,15 @@ ForeignAssistance.gov API client.
 Provides a requests-based client with automatic retry/backoff for fetching:
   - complete-data endpoint: transaction-level records, paginated
   - by-country endpoint: official aggregate totals by country, used for validation
-  - frontend JS asset: reporting metadata (status date, latest complete FY)
+  - site_updated_date.json: website status date (last-updated date string)
 
-The API base URL is https://foreignassistance.gov/api/data-api. All endpoints
-return JSON with a `data` array and a `page_info` object. The client handles
-pagination transparently and collects all pages before returning.
+The API base URL is https://foreignassistance.gov/api/data-api. The data API
+endpoints return JSON with a `data` array and a `page_info` object. The client
+handles pagination transparently and collects all pages before returning.
 """
 
 from __future__ import annotations
 
-import json
-import re
 from datetime import datetime, timezone
 from typing import Any
 
@@ -24,7 +22,7 @@ from urllib3.util.retry import Retry
 
 
 API_BASE_URL = "https://foreignassistance.gov/api/data-api"
-FRONTEND_ASSET_URL = "https://foreignassistance.gov/assets/228.a1cc6f51a2fa7b799bd1.js"
+SITE_UPDATED_DATE_URL = "https://foreignassistance.gov/static/site_updated_date.json"
 
 
 class ForeignAssistanceApiClient:
@@ -86,38 +84,25 @@ class ForeignAssistanceApiClient:
         return self.fetch_paginated("by-country", {"fiscal_year": fiscal_year})
 
     def fetch_frontend_reporting_metadata(self) -> dict[str, Any]:
-        """Extract reporting metadata from the frontend JavaScript bundle.
+        """Retrieve site status metadata from the ForeignAssistance.gov JSON endpoint.
 
-        The ForeignAssistance.gov frontend embeds the status date, latest
-        complete fiscal year, and current fiscal year indicator as inline JS
-        exports. This method fetches the bundle and extracts those values via
-        regex. Returns None for any field whose pattern is not found.
+        The website exposes its last-updated date at /static/site_updated_date.json.
+        This replaced parsing a fingerprinted JavaScript bundle, which became
+        obsolete when the site's asset filenames were updated.
+
+        Note: the latest_complete_fiscal_year and current_fiscal_year_indicator
+        fields are no longer available from any confirmed authoritative source on
+        the current website; they are returned as None.
         """
-        response = self.session.get(FRONTEND_ASSET_URL, timeout=120)
+        response = self.session.get(SITE_UPDATED_DATE_URL, timeout=30)
         response.raise_for_status()
-        text = response.text
-
-        latest_complete_match = re.search(r"a\.exports=\{S:(\d{4})\}", text)
-        current_fiscal_match = re.search(r"a\.exports=\{T:\[(\d{4})\]\}", text)
-        status_date_match = re.search(r'a\.exports=\{_:"([^"]+)"\}', text)
+        data = response.json()
 
         return {
-            "source_asset_url": FRONTEND_ASSET_URL,
-            "latest_complete_fiscal_year": int(latest_complete_match.group(1)) if latest_complete_match else None,
-            "current_fiscal_year_indicator": int(current_fiscal_match.group(1)) if current_fiscal_match else None,
-            "frontend_status_date": status_date_match.group(1) if status_date_match else None,
+            "source_url": SITE_UPDATED_DATE_URL,
+            "frontend_status_date": data.get("lastUpdated"),
+            "latest_complete_fiscal_year": None,
+            "current_fiscal_year_indicator": None,
             "captured_at_utc": datetime.now(timezone.utc).isoformat(),
         }
-
-    def fetch_openapi_snapshot(self) -> dict[str, Any]:
-        response = self.session.get(FRONTEND_ASSET_URL, timeout=120)
-        response.raise_for_status()
-        text = response.text
-        match = re.search(r'a\.exports=JSON\.parse\(\'(\{"openapi".*?\})\'\)', text)
-        if not match:
-            return {}
-
-        escaped = match.group(1)
-        raw_json = bytes(escaped, "utf-8").decode("unicode_escape")
-        return json.loads(raw_json)
 

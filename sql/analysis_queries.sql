@@ -31,10 +31,11 @@ Denominators
                     to any sector's numerator.
   - Agency shares:  sum of all transactions for the year/type. The displayed
                     top-N agencies do NOT necessarily sum to 100%.
-  - Country shares: sum of country-attributed transactions only. Non-country
-                    entries (World, Regional, etc.) are excluded from both
-                    numerator and denominator of country-share calculations.
-  - Location quotient global denominator: all country-attributed transactions
+  - Country shares: sum of individual recipient countries only. World and
+                    regional aggregate entries (country_id >= 1000 in source data)
+                    are excluded from both numerator and denominator of country-share
+                    calculations.
+  - Location quotient global denominator: all individual-country transactions
                     before any display threshold, so the reference basket is
                     consistent across all recipient countries.
 
@@ -414,6 +415,10 @@ ORDER BY a.period_label, a.amount_usd DESC;
 
 -- -----------------------------------------------------------------------------
 -- 7) Country-attributed vs total portfolio coverage by year and type
+--    Note: `country_id IS NOT NULL` includes World and regional aggregate
+--    entries (country_id >= 1000), which have a geographic classification
+--    but are not individual countries. Add `AND country_id < 1000` to the
+--    CASE condition to restrict to individual countries only.
 -- -----------------------------------------------------------------------------
 SELECT
     fiscal_year,
@@ -445,6 +450,7 @@ WITH country_sector AS (
     WHERE transaction_type_name = 'Obligations'
       AND fiscal_year BETWEEN 2010 AND 2024
       AND country_id IS NOT NULL
+      AND country_id < 1000
     GROUP BY country_id, usg_sector_id
 ),
 country_totals_all AS (
@@ -502,6 +508,7 @@ WITH country_sector AS (
     WHERE transaction_type_name = 'Obligations'
       AND fiscal_year IN (2024, 2025, 2026)
       AND country_id IS NOT NULL
+      AND country_id < 1000
     GROUP BY fiscal_year, transaction_type_name, country_id, usg_sector_id
 ),
 country_totals_all AS (
@@ -633,6 +640,7 @@ WITH country_year AS (
     WHERE transaction_type_name IN ('Obligations', 'Disbursements')
       AND fiscal_year BETWEEN 2010 AND 2026
       AND country_id IS NOT NULL
+      AND country_id < 1000
     GROUP BY fiscal_year, transaction_type_name, country_id
 ),
 periodized AS (
@@ -687,6 +695,7 @@ WITH country_year AS (
     WHERE transaction_type_name = 'Obligations'
       AND fiscal_year IN (2024, 2025, 2026)
       AND country_id IS NOT NULL
+      AND country_id < 1000
     GROUP BY fiscal_year, country_id
 ),
 year_totals AS (

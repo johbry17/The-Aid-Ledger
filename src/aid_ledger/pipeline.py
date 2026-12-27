@@ -111,8 +111,22 @@ class AidLedgerPipeline:
                 "raw_by_country_path": str(country_path),
             }
 
-        extraction_manifest["frontend_reporting_metadata"] = self.api_client.fetch_frontend_reporting_metadata()
-        extraction_manifest["openapi_snapshot"] = self.api_client.fetch_openapi_snapshot()
+        try:
+            extraction_manifest["frontend_reporting_metadata"] = self.api_client.fetch_frontend_reporting_metadata()
+        except Exception as exc:
+            print(
+                f"\nWARNING: Could not retrieve frontend reporting metadata: {exc}\n"
+                "  Extraction manifest will not include this supplementary information.\n",
+                file=sys.stderr,
+            )
+            extraction_manifest["frontend_reporting_metadata"] = {
+                "source_url": None,
+                "frontend_status_date": None,
+                "latest_complete_fiscal_year": None,
+                "current_fiscal_year_indicator": None,
+                "captured_at_utc": None,
+                "error": str(exc),
+            }
         (PROCESSED_DIR / EXTRACTION_MANIFEST).write_text(
             json.dumps(extraction_manifest, indent=2),
             encoding="utf-8",
@@ -517,9 +531,10 @@ class AidLedgerPipeline:
 
         The reconciliation uses a FULL OUTER JOIN so that years or transaction
         types present on only one side are surfaced as discrepancies rather than
-        silently dropped. FY2010-FY2025 have historically reconciled exactly;
-        small FY2026 differences (localised to Myanmar) are expected and
-        documented in the validation report.
+        silently dropped. FY2010-FY2025 have historically reconciled exactly for
+        Obligations and Disbursements; small FY2026 differences and mismatches
+        from non-Obligations/Disbursements types are expected and documented in
+        the validation report.
 
         A stderr warning is printed if any mismatch exceeds the 0.01 rounding
         threshold, so pipeline failures are visible in CI/terminal output.
