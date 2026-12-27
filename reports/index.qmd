@@ -518,7 +518,10 @@ Protection, Assistance and Solutions — the category covering refugee and human
         "avg_annual_share":       "Avg annual share",
         "avg_annual_amount_usd":  "Avg annual amount",
     })
-    .style.hide(axis="index")
+    .style.hide(axis="index").set_properties(
+        subset=["Pooled share", "Avg annual share", "Avg annual amount"],
+        **{"text-align": "right"}
+    )
 )
 ```
 
@@ -699,7 +702,10 @@ The divergence in USAID's two roles in FY2026 is striking. The agency's **fundin
         "amount_usd":    "Amount (USD)",
         "share":         "Share of obligations",
     })
-    .style.hide(axis="index")
+    .style.hide(axis="index").set_properties(
+        subset=["FY", "Amount (USD)", "Share of obligations"],
+        **{"text-align": "right"}
+    )
 )
 ```
 
@@ -826,7 +832,10 @@ A ratio above 1.0 means disbursements exceeded obligations in that fiscal year. 
         "disbursements_over_obligations": "Disb ÷ Obl",
         "note":                          "",
     })
-    .style.hide(axis="index")
+    .style.hide(axis="index").set_properties(
+        subset=["FY", "Obligations", "Disbursements", "Disb ÷ Obl"],
+        **{"text-align": "right"}
+    )
 )
 ```
 
@@ -1029,7 +1038,10 @@ recon_display = pd.DataFrame([
     if row["fiscal_year"] in (2024, 2025, 2026)
     and row["transaction_type_name"] in ("Obligations", "Disbursements")
 ])
-recon_display.style.hide(axis="index")
+recon_display.style.hide(axis="index").set_properties(
+    subset=["FY", "Loaded", "Official", "Diff"],
+    **{"text-align": "right"}
+)
 ```
 
 FY2024 and FY2025 Obligations and Disbursements reconcile exactly. FY2026 shows two small discrepancies that are localised to a single country when investigated at the country level:
@@ -1061,7 +1073,10 @@ top_recon = (
         "current_amount":        "Official API",
         "diff":                  "Difference",
     })
-    .style.hide(axis="index")
+    .style.hide(axis="index").set_properties(
+        subset=["Fact table", "Official API", "Difference"],
+        **{"text-align": "right"}
+    )
 )
 ```
 
