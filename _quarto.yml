@@ -12,10 +12,10 @@ website:
   site-url: "https://johbry17.github.io/The-Aid-Ledger/"
   favicon: reports/images/favicon.ico
   open-graph:
-    image: "reports/images/aid-ledger-open-graph.png"
+    image: "/reports/images/aid-ledger-open-graph.png"
     image-alt: "The Aid Ledger — Following the Money Before and After USAID"
   twitter-card:
-    image: "reports/images/aid-ledger-open-graph.png"
+    image: "/reports/images/aid-ledger-open-graph.png"
     image-alt: "The Aid Ledger — Following the Money Before and After USAID"
     card-style: summary_large_image
   back-to-top-navigation: true
