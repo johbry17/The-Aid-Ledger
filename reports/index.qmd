@@ -1,7 +1,75 @@
 ---
 title: "The Aid Ledger: R.I.P., USAID"
 subtitle: "Following the Money Before and After USAID"
+author: "Bryan Johns"
+date: "December 2026"
+date-format: "MMMM YYYY"
 ---
+
+```{=html}
+<style>
+#title-block-header {
+  display: none !important;
+}
+#quarto-content {
+  padding-top: 0;
+}
+#quarto-content main.content {
+  padding-top: 0 !important;
+  margin-top: 0 !important;
+}
+.pub-hero {
+  margin-top: 0 !important;
+}
+</style>
+```
+
+::: {.aid-cover}
+
+::: {.aid-cover-top}
+::: {.aid-cover-kicker}
+FIELD NOTES / INTERNATIONAL DEVELOPMENT
+:::
+::: {.aid-cover-year}
+2026
+:::
+:::
+
+::: {.aid-cover-title}
+::: {.aid-cover-title-line}
+THE AID
+:::
+::: {.aid-cover-title-line}
+LEDGER
+:::
+:::
+
+::: {.aid-cover-rule}
+:::
+
+::: {.aid-cover-subtitle}
+Following the Money Before and After USAID
+:::
+
+::: {.aid-cover-byline}
+::: {.aid-cover-author}
+BRYAN JOHNS
+:::
+::: {.aid-cover-date}
+December 2026
+:::
+:::
+
+::: {.aid-cover-bottom}
+::: {.aid-cover-categories}
+OBLIGATIONS / DISBURSEMENTS / ATTRIBUTION
+:::
+::: {.aid-cover-number}
+01—26
+:::
+:::
+
+:::
 
 ```{python}
 #| label: setup

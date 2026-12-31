@@ -61,6 +61,14 @@ $border-radius-lg: 4px;
 
 @import 'base';
 
+:root {
+  --aid-cover-bg: #191d24;
+  --aid-cover-text: #e2e6ed;
+  --aid-cover-muted: #9aacbf;
+  --aid-cover-accent: #e56030;
+  --aid-cover-border: #252a35;
+}
+
 // ── Force dark body ───────────────────────────────────────────────────────────
 
 body {

@@ -7,22 +7,55 @@ project:
     - reports/scripts/site.js
 
 website:
-  # title: "PROJECT_NAME"
-  # description: ""
-  # site-url: "https://johbry17.github.io/PROJECT_NAME/"
-  # favicon: reports/images/favicon.ico
-  # open-graph: true
-  # twitter-card: true
+  title: "The Aid Ledger"
+  description: "A data-driven investigation of U.S. foreign assistance before and after USAID's dismantlement, tracing funding, agency roles, and recipient countries."
+  site-url: "https://johbry17.github.io/The-Aid-Ledger/"
+  favicon: reports/images/favicon.ico
+  open-graph:
+    image: "reports/images/aid-ledger-open-graph.png"
+    image-alt: "The Aid Ledger — Following the Money Before and After USAID"
+  twitter-card:
+    image: "reports/images/aid-ledger-open-graph.png"
+    image-alt: "The Aid Ledger — Following the Money Before and After USAID"
+    card-style: summary_large_image
   back-to-top-navigation: true
+  navbar:
+    collapse: true
+    collapse-below: lg
+    tools-collapse: true
+    left:
+      - text: "On this page"
+        menu:
+          - text: "Introduction"
+            href: "reports/#introduction"
+          - text: "Key Findings"
+            href: "reports/#key-findings"
+          - text: "The Historical Portfolio"
+            href: "reports/#sec-portfolio"
+          - text: "Funding & Managing Agencies"
+            href: "reports/#sec-agencies"
+          - text: "The Scale Contraction"
+            href: "reports/#sec-contraction"
+          - text: "Geography"
+            href: "reports/#sec-geography"
+          - text: "Data Quality & Reconciliation"
+            href: "reports/#sec-reconciliation"
+          - text: "Conclusion"
+            href: "reports/#sec-conclusion"
+          - text: "Methods"
+            href: "reports/#sec-methods"
+    right:
+      - icon: github
+        href: https://github.com/johbry17/The-Aid-Ledger
   page-footer:
-    # left: "Data sources: "
+    left: "Data sources: ForeignAssistance.gov"
     center: "© <span id='copyright-year'>2026</span> Bryan C. Johns"
     right:
-      - text: Portfolio
+      - text: "{{< fa laptop-code >}} Portfolio"
         href: https://informedwanderer.com
-      - text: LinkedIn
+      - text: "{{< fa brands linkedin >}} LinkedIn"
         href: https://www.linkedin.com/in/b-johns/
-      - text: GitHub
+      - text: "{{< fa brands github >}} GitHub"
         href: https://github.com/johbry17
 
 format:
@@ -32,7 +65,7 @@ format:
       light: [cosmo, reports/themes/observatory-light.scss]
       dark: [darkly, reports/themes/observatory-dark.scss]
     respect-user-color-scheme: true
-    # toc: true
+    toc: true
     code-fold: true
     code-tools: false
     smooth-scroll: true

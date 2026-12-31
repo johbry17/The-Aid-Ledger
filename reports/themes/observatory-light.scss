@@ -59,6 +59,14 @@ $border-radius-lg: 4px;
 
 @import 'base';
 
+:root {
+  --aid-cover-bg: #f7f8fa;
+  --aid-cover-text: #1a1d22;
+  --aid-cover-muted: #3a4a5e;
+  --aid-cover-accent: #1e52a0;
+  --aid-cover-border: #dde1e7;
+}
+
 // ── Navbar ───────────────────────────────────────────────────────────────────
 
 .navbar {

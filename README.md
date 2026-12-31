@@ -4,7 +4,23 @@
 
 A reproducible analytical pipeline tracking U.S. foreign assistance obligations and disbursements from FY2010 through the 2025 institutional transition.
 
-**Published report:** [https://johbry17.github.io/The-Aid-Ledger/reports/](https://johbry17.github.io/The-Aid-Ledger/reports/)
+🔗 [Read the published study](https://johbry17.github.io/The-Aid-Ledger/reports/)
+
+## Table of Contents
+
+- [What This Project Investigates](#what-this-project-investigates)
+- [Key Findings](#key-findings)
+- [Figures](#figures)
+- [Research Design](#research-design)
+- [Data Sources](#data-sources)
+- [Tools and Technologies](#tools-and-technologies)
+- [Repository Structure](#repository-structure)
+- [Setup](#setup)
+- [Run the Pipeline](#run-the-pipeline)
+- [Render the Report](#render-the-report)
+- [Data Quality and Limitations](#data-quality-and-limitations)
+- [License](#license)
+- [Author](#author)
 
 ---
 
@@ -43,23 +59,27 @@ FY2026 data is preliminary recorded amounts and will change as reporting is comp
 
 ## Figures
 
-<img src="reports/output/figures/annual_trend_light.png" width="800" alt="Annual obligations and disbursements FY2010–2026">
+![Annual obligations and disbursements FY2010–2026, light theme.](reports/output/figures/annual_trend_light.png#gh-light-mode-only)  
+![Annual obligations and disbursements FY2010–2026, dark theme.](reports/output/figures/annual_trend_dark.png#gh-dark-mode-only)
 
 *Annual obligations and disbursements (FY2010–2026, nominal USD). The Ukraine supplemental appropriations drove the FY2022–2023 spike. FY2026 is preliminary recorded amounts.*
 
-<img src="reports/output/figures/agency_shares_light.png" width="800" alt="USAID funding share rose while managing share fell FY2024–2026">
+![USAID funding share rose while managing share fell FY2024–2026, light theme.](reports/output/figures/agency_shares_light.png#gh-light-mode-only)  
+![USAID funding share rose while managing share fell FY2024–2026, dark theme.](reports/output/figures/agency_shares_dark.png#gh-dark-mode-only)
 
 *USAID's recorded funding share rose sharply from FY2024 to FY2026 while its managing share declined. State's managing share rose. USAID, State, and DoD are shown individually; all other agencies are consolidated as "Other agencies" (an aggregate, not a single entity). Denominator: agency-attributed obligations only.*
 
-<img src="reports/output/figures/baseline_sectors_light.png" width="800" alt="Top 10 sectors by pooled share FY2010–2024">
+![Top 10 sectors by pooled share FY2010–2024, light theme.](reports/output/figures/baseline_sectors_light.png#gh-light-mode-only)  
+![Top 10 sectors by pooled share FY2010–2024, dark theme.](reports/output/figures/baseline_sectors_dark.png#gh-dark-mode-only)
 
 *Top 10 sectors by pooled share of obligations and disbursements (FY2010–2024). Security, public health, and humanitarian response dominated the fifteen-year portfolio. Chart labels are abbreviated; full sector names appear in hover text and in the accompanying table in the report.*
 
-<img src="reports/output/figures/concentration_light.png" width="800" alt="Recipient concentration rose as the portfolio contracted">
+![Recipient concentration as the portfolio contracted, light theme.](reports/output/figures/concentration_light.png#gh-light-mode-only)  
+![Recipient concentration as the portfolio contracted, dark theme.](reports/output/figures/concentration_dark.png#gh-dark-mode-only)
 
 *Recipient concentration by period (obligations). The top-10 share rose from 57.3% across the FY2010–2024 baseline to 75.2% in preliminary FY2026. Denominator excludes World and regional aggregate entries.*
 
-Both light and dark variants of these figures and three additional charts are available in [`reports/output/figures/`](reports/output/figures/).
+Both light and dark variants of these figures are available in [`reports/output/figures/`](reports/output/figures/).
 
 ---
 
@@ -220,4 +240,5 @@ Third-party data subject to ForeignAssistance.gov terms of use.
 ## Author
 
 Bryan Johns, December 2026  
-[bryan.johns@informedwanderer.com](mailto:bryan.johns@informedwanderer.com) | [LinkedIn](https://www.linkedin.com/in/b-johns/) | [GitHub](https://github.com/johbry17) | [Portfolio](https://informedwanderer.com)
+[bryan.johns@informedwanderer.com](mailto:bryan.johns@informedwanderer.com) | [LinkedIn](https://www.linkedin.com/in/b-johns/) | [GitHub](https://github.com/johbry17) | [Portfolio](https://informedwanderer.com)  
+— Fluent in Data. Fluent in Human.

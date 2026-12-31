@@ -166,3 +166,116 @@ hr {
   .navbar, .sidebar, .nav-footer { display: none !important; }
   #quarto-content { padding: 0; }
 }
+
+// ── The Aid Ledger typographic cover ────────────────────────────────────────
+
+.aid-cover {
+  padding: clamp(1.5rem, 4vw, 1.5rem);
+  margin: 0 0 0.5rem;
+  background: var(--aid-cover-bg);
+  color: var(--aid-cover-text);
+  border: 1px solid var(--aid-cover-border);
+  margin-top: 1rem;
+  margin-bottom: 2.5rem;
+}
+
+.aid-cover-top,
+.aid-cover-bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  line-height: 1.5;
+}
+
+.aid-cover-kicker,
+.aid-cover-year,
+.aid-cover-categories {
+  margin: 0;
+}
+
+.aid-cover-top {
+  padding-bottom: 0.25rem;
+  border-bottom: 1px solid var(--aid-cover-border);
+}
+
+.aid-cover-title {
+  display: flex;
+  flex-direction: column;
+  margin: 1.5rem 0 1rem;
+  font-size: clamp(2rem, 4vw, 3.5rem);
+  font-weight: 800;
+  letter-spacing: -0.065em;
+  line-height: 0.9;
+}
+
+.aid-cover-title-line {
+  margin: 0;
+}
+
+.aid-cover-title-line:last-child {
+  color: var(--aid-cover-accent);
+}
+
+.aid-cover-rule {
+  width: 100%;
+  height: 3px;
+  background: var(--aid-cover-accent);
+  margin-bottom: 0.5rem;
+}
+
+.aid-cover-subtitle {
+  margin: 0 0 0.75rem;
+  font-size: clamp(1rem, 2.5vw, 1.65rem);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  color: var(--aid-cover-muted);
+}
+
+.aid-cover-byline {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0 0 1.5rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  color: var(--aid-cover-muted);
+}
+
+.aid-cover-author {
+  color: var(--aid-cover-text);
+}
+
+.aid-cover-date {
+  padding-left: 0.75rem;
+  border-left: 1px solid var(--aid-cover-border);
+}
+
+.aid-cover-bottom {
+  padding-top: 0.25rem;
+  border-top: 1px solid var(--aid-cover-border);
+}
+
+.aid-cover-number {
+  font-size: clamp(1rem, 2vw, 1.5rem);
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  color: var(--aid-cover-accent);
+}
+
+@media (max-width: 575px) {
+  .aid-cover-top,
+  .aid-cover-bottom {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+
+  .aid-cover-title {
+    font-size: clamp(2.8rem, 13vw, 4.5rem);
+  }
+}
