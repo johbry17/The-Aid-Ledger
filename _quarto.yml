@@ -20,9 +20,6 @@ website:
     card-style: summary_large_image
   back-to-top-navigation: true
   navbar:
-    collapse: true
-    collapse-below: lg
-    tools-collapse: true
     left:
       - text: "On this page"
         menu:
